@@ -1500,25 +1500,44 @@ export async function persistTaskSoftDelete(
   return { data: undefined, error: null }
 }
 
+/** PostgREST max_rows. One page is not the full code sequence. */
+const OCCUPIED_TASK_CODE_PAGE_SIZE = 1000
+
+/**
+ * Every code with this prefix, including soft-deleted rows.
+ * `tasks_company_code_unique` still occupies those codes. A single page
+ * would reuse a number that already exists.
+ */
 export async function fetchOccupiedTaskCodesByPrefix(
   client: SupabaseTasksClient,
   companyId: string,
   prefix: string
 ): Promise<TasksRepositoryResult<string[]>> {
-  const { data, error } = await client
-    .from("tasks")
-    .select("code")
-    .eq("company_id", companyId)
-    .like("code", `${prefix}%`)
+  const codes: string[] = []
 
-  if (error) {
-    return { data: null, error: mapSupabaseTaskError(error) }
+  for (let from = 0; ; from += OCCUPIED_TASK_CODE_PAGE_SIZE) {
+    const { data, error } = await client
+      .from("tasks")
+      .select("code")
+      .eq("company_id", companyId)
+      .like("code", `${prefix}%`)
+      .order("code", { ascending: true })
+      .range(from, from + OCCUPIED_TASK_CODE_PAGE_SIZE - 1)
+
+    if (error) {
+      return { data: null, error: mapSupabaseTaskError(error) }
+    }
+
+    const page = data ?? []
+    for (const row of page) {
+      codes.push(row.code)
+    }
+    if (page.length < OCCUPIED_TASK_CODE_PAGE_SIZE) {
+      break
+    }
   }
 
-  return {
-    data: (data ?? []).map((row) => row.code),
-    error: null,
-  }
+  return { data: codes, error: null }
 }
 
 export async function findActiveTasksForProject(

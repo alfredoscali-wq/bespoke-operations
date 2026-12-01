@@ -83,9 +83,15 @@ export function useTasksCreate({
           const occupiedCodesResult = await perf.span("List occupied codes", () =>
             listOccupiedTaskCodesByPrefix(companyId, "TSK-OT-", client)
           )
+          if (occupiedCodesResult.error || !occupiedCodesResult.data) {
+            throw new Error(
+              occupiedCodesResult.error?.message?.trim() ||
+                "No fue posible reservar el código de la orden de trabajo."
+            )
+          }
           const mergedCodes = new Set<string>([
             ...tasks.map((task) => task.code),
-            ...(occupiedCodesResult.data ?? []),
+            ...occupiedCodesResult.data,
           ])
 
           payload = {
@@ -107,10 +113,16 @@ export function useTasksCreate({
             "List occupied obra codes",
             () => listOccupiedTaskCodesByPrefix(companyId, prefix, client)
           )
+          if (occupiedCodesResult.error || !occupiedCodesResult.data) {
+            throw new Error(
+              occupiedCodesResult.error?.message?.trim() ||
+                "No fue posible reservar el código de la tarea."
+            )
+          }
           const mergedCodes = new Set<string>([
             payload.code,
             ...tasks.map((task) => task.code),
-            ...(occupiedCodesResult.data ?? []),
+            ...occupiedCodesResult.data,
           ])
           payload = {
             ...payload,
