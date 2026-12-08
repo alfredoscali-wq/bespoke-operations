@@ -272,7 +272,7 @@ export async function getNetworkAgentJob(
 
 export async function recoverStaleNetworkAgentJobs(
   client: Client,
-  input: { companyId: string }
+  input: { companyId: string; agentId: string }
 ): Promise<{ dispatched: number; running: number }> {
   const now = new Date()
   const nowIso = now.toISOString()
@@ -291,6 +291,7 @@ export async function recoverStaleNetworkAgentJobs(
       completed_at: nowIso,
     })
     .eq("company_id", input.companyId)
+    .eq("agent_id", input.agentId)
     .eq("status", "dispatched")
     .lte("dispatched_at", dispatchedCutoff)
     .is("completed_at", null)
@@ -309,6 +310,7 @@ export async function recoverStaleNetworkAgentJobs(
       completed_at: nowIso,
     })
     .eq("company_id", input.companyId)
+    .eq("agent_id", input.agentId)
     .eq("status", "running")
     .lte("started_at", runningCutoff)
     .is("completed_at", null)
