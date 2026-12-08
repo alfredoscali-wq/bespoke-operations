@@ -108,7 +108,10 @@ function createMemoryClient(seed = {}) {
         if (table === "network_devices") {
           const exists = rows.some(
             (row) =>
-              row.fingerprint === state.row.fingerprint && row.deleted_at == null
+              row.company_id === state.row.company_id &&
+              row.agent_id === state.row.agent_id &&
+              row.fingerprint === state.row.fingerprint &&
+              row.deleted_at == null
           )
           if (exists) {
             return {
@@ -236,6 +239,56 @@ test("2: existing neighbor mac:CE + target serial/MAC reuses ID, origin y finger
   assert.equal(row.origin, "discovery")
   assert.equal(row.fingerprint, "serial:b7df0b316e63")
   assert.equal(row.serial_number, "B7DF0B316E63")
+})
+
+test("agents FO and Liceo keep same fingerprint in separate devices", async () => {
+  const client = createMemoryClient({
+    devices: [
+      {
+        id: "pb-fo",
+        company_id: COMPANY,
+        agent_id: "ag-fo",
+        fingerprint: "serial:b7df0b316e63",
+        origin: "discovery",
+        management_ip: "10.100.101.4",
+        mac_address: "C4:AD:34:6A:93:CE",
+        serial_number: "B7DF0B316E63",
+        hostname: "PowerBox",
+        manufacturer: "MikroTik",
+        model: "RB960PGS",
+        device_type: "router",
+        status: "online",
+        firmware_version: "7.16",
+        site_id: null,
+        deleted_at: null,
+      },
+    ],
+  })
+
+  await persistDiscoverySnapshot(client, {
+    companyId: COMPANY,
+    agentId: "ag-liceo",
+    siteId: null,
+    snapshot: {
+      vendor: "mikrotik",
+      targetId: "tgt-liceo",
+      siteId: null,
+      devices: [targetDevice({})],
+      links: [],
+      warnings: [],
+    },
+  })
+
+  assert.equal(client.db.network_devices.length, 2)
+
+  const foDevice = client.db.network_devices.find((row) => row.agent_id === "ag-fo")
+  const liceoDevice = client.db.network_devices.find((row) => row.agent_id === "ag-liceo")
+
+  assert.ok(foDevice)
+  assert.ok(liceoDevice)
+  assert.equal(foDevice.id, "pb-fo")
+  assert.notEqual(foDevice.id, liceoDevice.id)
+  assert.equal(foDevice.fingerprint, liceoDevice.fingerprint)
 })
 
 test("3: Core snapshot link to PowerBox neighbor uses canonical PowerBox id", async () => {
@@ -596,6 +649,7 @@ test("fingerprint only upgrades to unused serial:", () => {
       existingFingerprint: "mac:c4:ad:34:6a:93:ce",
       snapshotFingerprint: "serial:b7df0b316e63",
       deviceId: "pb-neighbor",
+      agentId: AGENT,
       catalog: catalog([
         deviceRow({
           id: "pb-neighbor",
@@ -611,6 +665,7 @@ test("fingerprint only upgrades to unused serial:", () => {
       existingFingerprint: "mac:c4:ad:34:6a:93:ce",
       snapshotFingerprint: "serial:b7df0b316e63",
       deviceId: "pb-neighbor",
+      agentId: AGENT,
       catalog: catalog([
         deviceRow({
           id: "pb-neighbor",

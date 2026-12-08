@@ -240,6 +240,7 @@ async function upsertNetworkDevice(
         snapshotFingerprint: input.fingerprint,
         catalog: toResolverCatalog(input.catalog),
         deviceId: existing.id,
+        agentId: input.agentId,
       })
     : input.fingerprint
 

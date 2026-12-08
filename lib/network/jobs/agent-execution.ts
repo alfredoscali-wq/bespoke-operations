@@ -139,7 +139,10 @@ async function claimOrEnqueueAuthorizedJob(auth: NetworkAgentAuth, admin: AdminC
 export async function claimAuthorizedNetworkAgentJob(auth: NetworkAgentAuth) {
   const admin = createAdminClient()
   try {
-    await recoverStaleNetworkAgentJobs(admin, { companyId: auth.companyId })
+    await recoverStaleNetworkAgentJobs(admin, {
+      companyId: auth.companyId,
+      agentId: auth.agentId,
+    })
   } catch (error) {
     console.error("[Network API] job recovery failed", error)
   }
