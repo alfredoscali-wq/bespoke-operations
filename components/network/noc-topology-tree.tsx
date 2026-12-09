@@ -1,6 +1,14 @@
 "use client"
 
+import { useEffect, useMemo, useRef, useState } from "react"
+
 import type { NocAlarmOverlay } from "@/lib/network/noc/alarm-visual"
+import {
+  layoutNocForest,
+  resolveNocViewportScale,
+  stepNocScale,
+  type NocZoom,
+} from "@/lib/network/noc/layout"
 import type { NocHealthState, NocTopologyForest, NocTopologyNode } from "@/lib/network/noc/types"
 import { cn } from "@/lib/utils"
 
@@ -56,21 +64,19 @@ function NocNodeCard({
       aria-pressed={selected}
       onClick={() => onSelect?.(node.deviceId)}
       className={cn(
-        "w-44 rounded-lg border px-3 py-3 text-center shadow-sm",
+        "flex h-full w-full flex-col justify-between rounded-md border px-2 py-1.5 text-center",
         visual,
         overlay?.isNew && overlay.severity === "critical" && "noc-alarm-pulse",
-        selected && "ring-offset-2 ring-offset-background"
+        selected && "ring-2 ring-foreground/30 ring-offset-1 ring-offset-background"
       )}
     >
-      <p className="whitespace-normal break-words text-sm font-semibold leading-snug">
+      <span className="line-clamp-2 text-sm font-semibold leading-tight">
         {node.label}
-      </p>
-      {showIp ? (
-        <p className="mt-1 text-[11px] leading-tight text-muted-foreground">
-          {node.ipAddress}
-        </p>
-      ) : null}
-      <p className="mt-2 flex items-center justify-center gap-1.5 text-xs font-medium">
+      </span>
+      <span className="truncate text-[11px] leading-tight text-muted-foreground">
+        {showIp ? node.ipAddress : "Sin IP"}
+      </span>
+      <span className="flex items-center justify-center gap-1.5 text-[11px] font-medium leading-none">
         <span
           className={cn(
             "inline-block size-2.5 shrink-0 rounded-full",
@@ -78,11 +84,11 @@ function NocNodeCard({
           )}
         />
         {healthLabel(node.health)}
-      </p>
+      </span>
       {overlay ? (
-        <p
+        <span
           className={cn(
-            "mt-1.5 text-[10px] font-semibold uppercase tracking-wide",
+            "text-[10px] font-semibold uppercase tracking-wide",
             overlay.severity === "critical" ? "text-red-700" : "text-amber-700"
           )}
         >
@@ -92,125 +98,38 @@ function NocNodeCard({
               NUEVA
             </span>
           ) : null}
-        </p>
-      ) : null}
+        </span>
+      ) : (
+        <span className="text-[10px] leading-none text-transparent" aria-hidden>
+          estado
+        </span>
+      )}
     </button>
   )
 }
 
-function EmpresaAnchor() {
-  return (
-    <div className="min-w-44 rounded-lg border-2 border-foreground/25 bg-muted/50 px-6 py-3 text-center shadow-sm">
-      <p className="text-sm font-semibold tracking-wide">RED / EMPRESA</p>
-    </div>
-  )
-}
-
-function ChildConnector({
-  index,
-  count,
+function ZoomControls({
+  onZoomIn,
+  onZoomOut,
+  onFit,
 }: {
-  index: number
-  count: number
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onFit: () => void
 }) {
-  if (count <= 1) return null
-  const isFirst = index === 0
-  const isLast = index === count - 1
+  const buttonClass =
+    "h-8 min-w-8 rounded-md border bg-background/95 px-2 text-sm font-semibold shadow-sm hover:bg-muted"
   return (
-    <>
-      <span
-        aria-hidden
-        className={cn(
-          "absolute top-0 h-px bg-border",
-          isFirst && "right-0 left-1/2",
-          isLast && "left-0 right-1/2",
-          !isFirst && !isLast && "inset-x-0"
-        )}
-      />
-      <span aria-hidden className="h-5 w-px bg-border" />
-    </>
-  )
-}
-
-function NocChildrenRow({
-  nodes,
-  lane,
-  alarmByDeviceId,
-  selectedDeviceId,
-  onSelectDevice,
-}: {
-  nodes: readonly NocTopologyNode[]
-  lane?: boolean
-  alarmByDeviceId?: ReadonlyMap<string, NocAlarmOverlay>
-  selectedDeviceId?: string | null
-  onSelectDevice?: (deviceId: string) => void
-}) {
-  const count = nodes.length
-  if (count === 0) return null
-  if (count === 1) {
-    return (
-      <>
-        <span aria-hidden className="h-8 w-px bg-border" />
-        <NocTopologyBranch
-          node={nodes[0]}
-          alarmByDeviceId={alarmByDeviceId}
-          selectedDeviceId={selectedDeviceId}
-          onSelectDevice={onSelectDevice}
-        />
-      </>
-    )
-  }
-  return (
-    <>
-      <span aria-hidden className="h-5 w-px bg-border" />
-      <div className="flex items-start">
-        {nodes.map((child, index) => (
-          <div
-            key={child.deviceId}
-            className={cn(
-              "relative flex flex-col items-center",
-              lane ? "px-10" : "px-4"
-            )}
-          >
-            <ChildConnector index={index} count={count} />
-            <NocTopologyBranch
-              node={child}
-              alarmByDeviceId={alarmByDeviceId}
-              selectedDeviceId={selectedDeviceId}
-              onSelectDevice={onSelectDevice}
-            />
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
-
-function NocTopologyBranch({
-  node,
-  alarmByDeviceId,
-  selectedDeviceId,
-  onSelectDevice,
-}: {
-  node: NocTopologyNode
-  alarmByDeviceId?: ReadonlyMap<string, NocAlarmOverlay>
-  selectedDeviceId?: string | null
-  onSelectDevice?: (deviceId: string) => void
-}) {
-  return (
-    <div className="flex flex-col items-center">
-      <NocNodeCard
-        node={node}
-        overlay={alarmByDeviceId?.get(node.deviceId)}
-        selected={selectedDeviceId === node.deviceId}
-        onSelect={onSelectDevice}
-      />
-      <NocChildrenRow
-        nodes={node.children}
-        alarmByDeviceId={alarmByDeviceId}
-        selectedDeviceId={selectedDeviceId}
-        onSelectDevice={onSelectDevice}
-      />
+    <div className="absolute right-3 bottom-3 z-10 flex items-center gap-1">
+      <button type="button" className={buttonClass} onClick={onZoomIn} aria-label="Acercar">
+        +
+      </button>
+      <button type="button" className={buttonClass} onClick={onZoomOut} aria-label="Alejar">
+        −
+      </button>
+      <button type="button" className={buttonClass} onClick={onFit}>
+        Ajustar
+      </button>
     </div>
   )
 }
@@ -226,28 +145,192 @@ export function NocTopologyTree({
   selectedDeviceId?: string | null
   onSelectDevice?: (deviceId: string) => void
 }) {
-  if (forest.roots.length === 0) {
-    return (
-      <p className="p-8 text-center text-sm text-muted-foreground">
-        Todavía no hay una topología curada
-      </p>
-    )
-  }
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const [viewport, setViewport] = useState({ width: 0, height: 0 })
+  const [zoom, setZoom] = useState<NocZoom>("fit")
+  const layout = useMemo(() => layoutNocForest(forest.roots), [forest])
+  const nodesById = useMemo(() => {
+    const map = new Map<string, NocTopologyNode>()
+    const walk = (nodes: readonly NocTopologyNode[]) => {
+      for (const node of nodes) {
+        map.set(node.deviceId, node)
+        walk(node.children)
+      }
+    }
+    walk(forest.roots)
+    return map
+  }, [forest])
+  const scale = resolveNocViewportScale({
+    zoom,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    layoutWidth: layout.width,
+    layoutHeight: layout.height,
+  })
+
+  useEffect(() => {
+    const element = viewportRef.current
+    if (!element) return
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (!rect) return
+      const width = Math.round(rect.width)
+      const height = Math.round(rect.height)
+      setViewport((current) =>
+        current.width === width && current.height === height
+          ? current
+          : { width, height }
+      )
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const fitted = resolveNocViewportScale({
+    zoom: "fit",
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    layoutWidth: layout.width,
+    layoutHeight: layout.height,
+  })
+
   return (
-    <div className="flex min-h-full min-w-full justify-center px-8 py-8">
-      <div
-        className="flex min-w-max flex-col items-center"
-        aria-label="Topología global NOC"
-      >
-        <EmpresaAnchor />
-        <NocChildrenRow
-          nodes={forest.roots}
-          lane
+    <div className="relative h-full min-h-[24rem] w-full">
+    <div
+      ref={viewportRef}
+      className="h-full w-full overflow-auto"
+      aria-label="Topología global NOC"
+    >
+      {forest.roots.length === 0 ? (
+        <p className="p-8 text-center text-sm text-muted-foreground">
+          Todavía no hay una topología curada
+        </p>
+      ) : (
+      <div className="flex min-h-full min-w-full items-center justify-center">
+      <div style={{ width: layout.width * scale, height: layout.height * scale }}>
+        <div
+          className="relative"
+          style={{
+            width: layout.width,
+            height: layout.height,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+        >
+          <svg
+            className="pointer-events-none absolute top-0 left-0 text-slate-400"
+            width={layout.width}
+            height={layout.height}
+            aria-hidden
+          >
+            {layout.edges.map((edge) => (
+              <line
+                key={`${edge.fromId}-${edge.toId}`}
+                x1={edge.x1}
+                y1={edge.y1}
+                x2={edge.x2}
+                y2={edge.y2}
+                stroke="currentColor"
+                strokeWidth={1.5}
+              />
+            ))}
+          </svg>
+          <div
+            className="absolute flex items-center justify-center rounded-md border-2 border-foreground/25 bg-muted/50 text-sm font-semibold tracking-wide"
+            style={{
+              left: layout.anchor.x,
+              top: layout.anchor.y,
+              width: layout.anchor.width,
+              height: layout.anchor.height,
+            }}
+          >
+            RED / EMPRESA
+          </div>
+          <NocPlacedNodes
+            nodes={forest.roots}
+            nodesById={nodesById}
+            layout={layout}
+            alarmByDeviceId={alarmByDeviceId}
+            selectedDeviceId={selectedDeviceId}
+            onSelectDevice={onSelectDevice}
+          />
+        </div>
+      </div>
+      </div>
+      )}
+    </div>
+      {forest.roots.length > 0 ? (
+      <ZoomControls
+        onZoomIn={() =>
+          setZoom((current) =>
+            stepNocScale(typeof current === "number" ? current : fitted, "in")
+          )
+        }
+        onZoomOut={() =>
+          setZoom((current) =>
+            stepNocScale(typeof current === "number" ? current : fitted, "out")
+          )
+        }
+        onFit={() => setZoom("fit")}
+      />
+      ) : null}
+    </div>
+  )
+}
+
+function NocPlacedNodes({
+  nodes,
+  nodesById,
+  layout,
+  alarmByDeviceId,
+  selectedDeviceId,
+  onSelectDevice,
+}: {
+  nodes: readonly NocTopologyNode[]
+  nodesById: ReadonlyMap<string, NocTopologyNode>
+  layout: ReturnType<typeof layoutNocForest>
+  alarmByDeviceId?: ReadonlyMap<string, NocAlarmOverlay>
+  selectedDeviceId?: string | null
+  onSelectDevice?: (deviceId: string) => void
+}) {
+  const boxes = new Map(layout.nodes.map((box) => [box.id, box]))
+  return (
+    <>
+      {nodes.map((listed) => {
+        const node = nodesById.get(listed.deviceId)
+        const box = boxes.get(listed.deviceId)
+        if (!node || !box) return null
+        return (
+          <div
+            key={node.deviceId}
+            className="absolute"
+            style={{
+              left: box.x,
+              top: box.y,
+              width: box.width,
+              height: box.height,
+            }}
+          >
+            <NocNodeCard
+              node={node}
+              overlay={alarmByDeviceId?.get(node.deviceId)}
+              selected={selectedDeviceId === node.deviceId}
+              onSelect={onSelectDevice}
+            />
+          </div>
+        )
+      })}
+      {nodes.map((node) => (
+        <NocPlacedNodes
+          key={`${node.deviceId}-children`}
+          nodes={node.children}
+          nodesById={nodesById}
+          layout={layout}
           alarmByDeviceId={alarmByDeviceId}
           selectedDeviceId={selectedDeviceId}
           onSelectDevice={onSelectDevice}
         />
-      </div>
-    </div>
+      ))}
+    </>
   )
 }

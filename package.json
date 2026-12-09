@@ -240,6 +240,7 @@
     "test:network-topology-curated-core": "npx tsx --test scripts/test-network-topology-curated-core.mjs",
     "test:network-topology-add-placement": "npx tsx --test scripts/test-network-topology-add-placement.mjs",
     "test:network-noc-alarm-visual": "npx tsx --test scripts/test-network-noc-alarm-visual.mjs",
+    "test:network-noc-layout": "npx tsx --test scripts/test-network-noc-layout.mjs",
     "test:network-4-0-alarms": "npx tsx --test scripts/test-network-4-0-alarms.mjs",
     "test:network-push-alarms": "npx tsx --test scripts/test-network-push-alarms.mjs",
     "test:network-alarms-test-fcm": "npx tsx --test scripts/test-network-alarms-test-fcm.mjs",

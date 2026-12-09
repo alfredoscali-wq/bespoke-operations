@@ -87,6 +87,7 @@ export function NetworkNocMonitorScreen() {
   const knownIds = useRef<Set<string> | null>(null)
   const [newCriticalIds, setNewCriticalIds] = useState<Set<string>>(() => new Set())
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [tvMode, setTvMode] = useState(false)
 
   const { data, error, isFetching, dataUpdatedAt } = nocQuery
   const loadError =
@@ -161,24 +162,106 @@ export function NetworkNocMonitorScreen() {
     }
   }, [forestDeviceIds, selectedDeviceId])
 
+  useEffect(() => {
+    if (!tvMode) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setTvMode(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [tvMode])
+
+  const tree = (
+    <NocTopologyTree
+      forest={topology}
+      alarmByDeviceId={alarmByDeviceId}
+      selectedDeviceId={selectedDeviceId}
+      onSelectDevice={setSelectedDeviceId}
+    />
+  )
+
+  const alarmStyles = (
+    <style>{`
+      @keyframes noc-alarm-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0.55); }
+        50% { box-shadow: 0 0 0 10px rgb(220 38 38 / 0); }
+      }
+      @keyframes noc-nueva-fade {
+        0%, 65% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+      .noc-alarm-pulse {
+        animation: noc-alarm-pulse 0.85s ease-out 2;
+      }
+      .noc-nueva-badge {
+        animation: noc-nueva-fade 4s ease-out forwards;
+      }
+    `}</style>
+  )
+
+  if (tvMode) {
+    return (
+      <div className="fixed inset-0 z-[80] flex flex-col bg-background text-foreground">
+        {alarmStyles}
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b px-4 py-2">
+          <div className="min-w-0">
+            <p className="truncate text-lg font-semibold tracking-tight">
+              {data?.companyName ?? "Empresa"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {formatNetworkTimestamp(lastUpdated)}
+              {" · "}
+              {liveFetching ? "Actualizando…" : "En vivo"}
+              {" · "}
+              Refresh cada {NETWORK_UI_REFETCH_INTERVAL_MS / 1000}s
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+            <span>Equipos {summary?.deviceCount ?? "—"}</span>
+            <span className="text-emerald-600">Online {summary?.onlineCount ?? "—"}</span>
+            <span className="text-amber-600">Atención {summary?.attentionCount ?? "—"}</span>
+            <span className="text-red-600">Offline {summary?.offlineCount ?? "—"}</span>
+            <span className="font-semibold text-red-700">
+              🔴 Crítica {alarmKpis.critical}
+            </span>
+            <span className="font-semibold text-amber-700">
+              🟡 Advertencias {alarmKpis.warning}
+            </span>
+            <button
+              type="button"
+              className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+              onClick={() => setTvMode(false)}
+            >
+              Salir
+            </button>
+          </div>
+        </header>
+        {selectedNode ? (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-sm">
+            <p className="min-w-0 truncate">
+              <span className="font-semibold">{selectedNode.label}</span>
+              {selectedNode.ipAddress ? ` · ${selectedNode.ipAddress}` : ""}
+              {" · "}
+              {healthLabel(selectedNode.health)}
+              {selectedAlarms[0]
+                ? ` · ${selectedAlarms[0].severity === "critical" ? "ALARMA CRÍTICA" : "ADVERTENCIA"}`
+                : ""}
+            </p>
+            {selectedAlarms.length > 0 ? (
+              <Link href="/network/alarms" className="shrink-0 text-xs underline">
+                Ver en Alarmas
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        <section className="min-h-0 flex-1">{tree}</section>
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-[calc(100vh-6rem)] flex-col gap-3 overflow-x-hidden">
-      <style>{`
-        @keyframes noc-alarm-pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0.55); }
-          50% { box-shadow: 0 0 0 10px rgb(220 38 38 / 0); }
-        }
-        @keyframes noc-nueva-fade {
-          0%, 65% { opacity: 1; }
-          100% { opacity: 0; }
-        }
-        .noc-alarm-pulse {
-          animation: noc-alarm-pulse 0.85s ease-out 2;
-        }
-        .noc-nueva-badge {
-          animation: noc-nueva-fade 4s ease-out forwards;
-        }
-      `}</style>
+      {alarmStyles}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -205,6 +288,13 @@ export function NetworkNocMonitorScreen() {
           <p className="text-[11px] text-muted-foreground">
             Refresh cada {NETWORK_UI_REFETCH_INTERVAL_MS / 1000}s
           </p>
+          <button
+            type="button"
+            className="mt-2 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            onClick={() => setTvMode(true)}
+          >
+            Modo TV
+          </button>
         </div>
       </header>
 
@@ -284,13 +374,8 @@ export function NetworkNocMonitorScreen() {
         </div>
       ) : null}
 
-      <section className="min-h-0 flex-1 overflow-auto rounded-lg border bg-card">
-        <NocTopologyTree
-          forest={topology}
-          alarmByDeviceId={alarmByDeviceId}
-          selectedDeviceId={selectedDeviceId}
-          onSelectDevice={setSelectedDeviceId}
-        />
+      <section className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-card">
+        {tree}
       </section>
     </div>
   )
