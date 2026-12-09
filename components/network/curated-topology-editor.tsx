@@ -1,7 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useMemo, useState } from "react"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { CuratedTopologyTree } from "@/components/network/curated-topology-tree"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { networkQueryKeys } from "@/lib/network/react-query/keys"
+import {
+  CuratedAddPlacementError,
+  listCuratedAddParentOptions,
+  resolveAddDeviceId,
+  runCuratedAddPlacements,
+} from "@/lib/network/topology/add-placement-plan"
 import {
   curatedTopologyDeviceLabel,
   type AvailableCuratedTopologyDevice,
@@ -65,17 +71,29 @@ function optionLabel(
   return parts.join(" · ")
 }
 
+class PlacementRequestError extends Error {
+  readonly code: string | null
+
+  constructor(message: string, code: string | null) {
+    super(message)
+    this.name = "PlacementRequestError"
+    this.code = code
+  }
+}
+
 async function parsePlacementResponse(response: Response): Promise<void> {
   const body = (await response.json().catch(() => null)) as {
     success?: boolean
     error?: string
     message?: string
+    code?: string
   } | null
   if (response.ok && body?.success !== false) return
-  throw new Error(
+  throw new PlacementRequestError(
     body?.error?.trim() ||
       body?.message?.trim() ||
-      "No se pudo guardar la topología."
+      "No se pudo guardar la topología.",
+    typeof body?.code === "string" ? body.code : null
   )
 }
 
@@ -130,6 +148,7 @@ function DeviceOption({ device }: { device: AvailableCuratedTopologyDevice }) {
 export function CuratedTopologyEditor({
   forest,
   coreDeviceId = null,
+  coreLabel = null,
   selectedDeviceId,
   onSelectDevice,
   emptyMessage = "Todavía no hay una topología curada",
@@ -137,6 +156,7 @@ export function CuratedTopologyEditor({
 }: {
   forest: CuratedTopologyForest
   coreDeviceId?: string | null
+  coreLabel?: string | null
   selectedDeviceId?: string | null
   onSelectDevice?: (deviceId: string) => void
   emptyMessage?: string
@@ -153,6 +173,9 @@ export function CuratedTopologyEditor({
   const [moveMode, setMoveMode] = useState<MoveMode>("root")
   const [moveParentId, setMoveParentId] = useState("")
   const [removeNode, setRemoveNode] = useState<CuratedTopologyNode | null>(null)
+  const [ensuredCoreIds, setEnsuredCoreIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
   const availabilityParentId =
     addOpen && addMode === "child" && addParentId ? addParentId : null
   const devicesQuery = useQuery({
@@ -163,6 +186,7 @@ export function CuratedTopologyEditor({
       availabilityParentId ?? "",
     ],
     enabled: addOpen && Boolean(coreDeviceId),
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<AvailableCuratedTopologyDevice[]> => {
       const params = new URLSearchParams()
       if (coreDeviceId) params.set("coreDeviceId", coreDeviceId)
@@ -209,6 +233,34 @@ export function CuratedTopologyEditor({
     return counts
   }, [availableDevices])
 
+  const addParentChoices = useMemo(
+    () =>
+      listCuratedAddParentOptions({
+        coreDeviceId,
+        coreLabel,
+        placedNodes,
+        excludeDeviceId: addDeviceId,
+      }),
+    [addDeviceId, coreDeviceId, coreLabel, placedNodes]
+  )
+
+  useEffect(() => {
+    if (!addOpen) return
+    const nextDeviceId = resolveAddDeviceId(addDeviceId, availableDevices)
+    if (nextDeviceId !== addDeviceId) setAddDeviceId(nextDeviceId)
+  }, [addDeviceId, addOpen, availableDevices])
+
+  useEffect(() => {
+    if (!addOpen || addMode !== "child") return
+    if (
+      addParentId &&
+      addParentChoices.some((option) => option.deviceId === addParentId)
+    ) {
+      return
+    }
+    setAddParentId(addParentChoices[0]?.deviceId ?? "")
+  }, [addMode, addOpen, addParentChoices, addParentId])
+
   const moveTargets = useMemo(() => {
     if (!moveNode) return []
     const blocked = descendantIds(moveNode)
@@ -217,7 +269,37 @@ export function CuratedTopologyEditor({
   }, [moveNode, placedNodes])
 
   async function refreshTopology() {
-    await queryClient.invalidateQueries({ queryKey: networkQueryKeys.topology() })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: networkQueryKeys.topology() }),
+      queryClient.invalidateQueries({ queryKey: networkQueryKeys.noc() }),
+    ])
+  }
+
+  async function submitCuratedAdd() {
+    try {
+      const result = await runCuratedAddPlacements({
+        mode: addMode,
+        deviceId: addDeviceId,
+        parentDeviceId: addMode === "root" ? null : addParentId,
+        coreDeviceId,
+        placedDeviceIds: placedIds,
+        ensuredCoreIds,
+        post: postPlacement,
+      })
+      setEnsuredCoreIds(result.ensuredCoreIds)
+    } catch (error) {
+      if (error instanceof CuratedAddPlacementError) {
+        setEnsuredCoreIds(error.ensuredCoreIds)
+        if (coreDeviceId && error.ensuredCoreIds.has(coreDeviceId)) {
+          try {
+            await refreshTopology()
+          } catch {
+            // El diálogo tiene que mostrar el error del hijo.
+          }
+        }
+      }
+      throw error
+    }
   }
 
   async function runAction(action: BusyAction, work: () => Promise<void>) {
@@ -243,9 +325,15 @@ export function CuratedTopologyEditor({
 
   function openAdd() {
     setError(null)
-    setAddDeviceId(availableDevices[0]?.id ?? "")
-    setAddMode(forest.roots.length === 0 ? "root" : "root")
-    setAddParentId(placedNodes[0]?.deviceId ?? "")
+    setAddDeviceId(resolveAddDeviceId("", availableDevices))
+    setAddMode("root")
+    setAddParentId(
+      listCuratedAddParentOptions({
+        coreDeviceId,
+        coreLabel,
+        placedNodes,
+      })[0]?.deviceId ?? ""
+    )
     setAddOpen(true)
   }
 
@@ -391,7 +479,7 @@ export function CuratedTopologyEditor({
                     type="radio"
                     name="add-mode"
                     checked={addMode === "child"}
-                    disabled={placedNodes.length === 0}
+                    disabled={addParentChoices.length === 0}
                     onChange={() => setAddMode("child")}
                   />
                   Como hijo de...
@@ -402,13 +490,11 @@ export function CuratedTopologyEditor({
                     value={addParentId}
                     onChange={(event) => setAddParentId(event.target.value)}
                   >
-                    {placedNodes
-                      .filter((node) => node.deviceId !== addDeviceId)
-                      .map((node) => (
-                        <option key={node.deviceId} value={node.deviceId}>
-                          {node.label}
-                        </option>
-                      ))}
+                    {addParentChoices.map((option) => (
+                      <option key={option.deviceId} value={option.deviceId}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 ) : null}
               </fieldset>
@@ -429,14 +515,7 @@ export function CuratedTopologyEditor({
             <Button
               type="button"
               disabled={addDisabled || availableDevices.length === 0}
-              onClick={() =>
-                void runAction("add", () =>
-                  postPlacement({
-                    deviceId: addDeviceId,
-                    parentDeviceId: addMode === "root" ? null : addParentId,
-                  })
-                )
-              }
+              onClick={() => void runAction("add", () => submitCuratedAdd())}
             >
               {busy === "add" ? "Guardando…" : "Agregar"}
             </Button>

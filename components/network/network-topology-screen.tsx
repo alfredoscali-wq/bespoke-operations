@@ -202,6 +202,7 @@ export function NetworkTopologyScreen() {
     selectedCoreId && cores.some((core) => core.id === selectedCoreId)
       ? selectedCoreId
       : (cores[0]?.id ?? null)
+  const activeCore = cores.find((core) => core.id === activeCoreId) ?? null
   const visibleCurated = useMemo(
     () => selectCuratedForestForCore(curated, activeCoreId),
     [curated, activeCoreId]
@@ -400,6 +401,11 @@ export function NetworkTopologyScreen() {
             <CuratedTopologyEditor
               forest={visibleCurated}
               coreDeviceId={activeCoreId}
+              coreLabel={
+                activeCore?.hostname?.trim() ||
+                activeCore?.managementIp?.trim() ||
+                (activeCore ? "Core" : null)
+              }
               selectedDeviceId={curatedDeviceId}
               onSelectDevice={selectCuratedDevice}
               emptyMessage={curatedEmptyMessage}
