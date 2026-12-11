@@ -719,3 +719,27 @@ test("Alarmas está en subnav, Resumen y /network/alarms", () => {
   assert.match(hook, /\/api\/network\/v1\/alarms/)
   assert.match(read("lib/network/react-query/keys.ts"), /alarms: \(\) =>/)
 })
+
+test("Alarmas muestra activas y el historial vive en su pantalla", () => {
+  const screen = read("components/network/network-alarms-screen.tsx")
+  const history = read("components/network/network-alarm-history-screen.tsx")
+  const page = read("app/(dashboard)/network/alarms/historial/page.tsx")
+
+  assert.match(screen, /Historial de alarmas/)
+  assert.match(screen, /href="\/network\/alarms\/historial"/)
+  assert.match(screen, /isActiveNetworkAlarmStatus/)
+  assert.doesNotMatch(screen, /history\.slice/)
+  assert.doesNotMatch(screen, /history\.map/)
+
+  assert.match(page, /NetworkAlarmHistoryScreen/)
+  assert.match(history, /useNetworkAlarmsQuery/)
+  assert.match(history, /Volver a Alarmas/)
+  assert.match(history, /href="\/network\/alarms"/)
+  assert.match(history, /status === "resolved"/)
+  assert.match(history, /alarm\.createdAt/)
+  assert.match(history, /alarm\.resolvedAt/)
+  assert.match(history, /alarm\.message/)
+  assert.doesNotMatch(history, /useNetworkAlarmMutations/)
+  assert.doesNotMatch(history, /\/acknowledge/)
+  assert.doesNotMatch(history, /\/resolve/)
+})

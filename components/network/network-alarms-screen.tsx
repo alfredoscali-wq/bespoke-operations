@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { NetworkSubnav } from "@/components/network/network-subnav"
@@ -16,7 +17,6 @@ import {
   isActiveNetworkAlarmStatus,
   type NetworkAlarmDto,
 } from "@/lib/network/alarms/contract"
-import { networkAlarmMttrMs } from "@/lib/network/alarms/metrics"
 import {
   formatNetworkHistoryDuration,
   formatNetworkTimestamp,
@@ -317,6 +317,21 @@ export function NetworkAlarmsScreen() {
 
       {actionError ? <p className="text-sm text-destructive">{actionError}</p> : null}
 
+      <Link
+        href="/network/alarms/historial"
+        className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/40"
+      >
+        <span>
+          <span className="block text-sm font-medium">Historial de alarmas</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Alarmas resueltas
+          </span>
+        </span>
+        {alarmsQuery.data ? (
+          <span className="text-lg font-semibold tabular-nums">{history.length}</span>
+        ) : null}
+      </Link>
+
       <section className="space-y-3">
         <h2 className="text-sm font-semibold tracking-tight">Alarmas activas</h2>
         {alarmsQuery.isPending && !alarmsQuery.data ? (
@@ -351,44 +366,6 @@ export function NetworkAlarmsScreen() {
           </div>
         )}
       </section>
-
-      {history.length > 0 ? (
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">
-            Historial
-          </h2>
-          <ul className="divide-y rounded-lg border">
-            {history.slice(0, 20).map((alarm) => {
-              const device = devicesById.get(alarm.deviceId)
-              const mttrMs = networkAlarmMttrMs(alarm)
-              const duration = formatNetworkHistoryDuration(
-                mttrMs == null ? null : Math.floor(mttrMs / 1000)
-              )
-              return (
-                <li
-                  key={alarm.id}
-                  className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      {deviceLabel(device, alarm.deviceId)}
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        {alarm.severity === "critical" ? "Crítica" : "Advertencia"}
-                      </span>
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">{alarm.title}</p>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {formatNetworkTimestamp(alarm.createdAt)} →{" "}
-                    {formatNetworkTimestamp(alarm.resolvedAt)}
-                    {duration !== "abierta" ? ` · ${duration}` : ""}
-                  </p>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ) : null}
 
       <Dialog open={selectedId != null} onOpenChange={(open) => !open && setSelectedId(null)}>
         <DialogContent className="max-w-md">
