@@ -20,6 +20,7 @@ import {
   resolveNetworkManagementVendor,
 } from "@/lib/network/management/vendor"
 import { networkQueryKeys } from "@/lib/network/react-query/keys"
+import { useNetworkDeviceQuery } from "@/lib/network/react-query/use-network-device-query"
 import { useNetworkDevicesQuery } from "@/lib/network/react-query/use-network-devices-query"
 import { useNetworkTopologyQuery } from "@/lib/network/react-query/use-network-topology-query"
 import {
@@ -30,6 +31,10 @@ import {
   topologyManagedDeviceHref,
   type TopologySelection,
 } from "@/lib/network/topology/graph"
+import {
+  completeCuratedDeviceIdentity,
+  curatedDeviceDetailQueryId,
+} from "@/lib/network/topology/curated-device-identity"
 import {
   collectCuratedDeviceIds,
   findCuratedNodeByDeviceId,
@@ -126,24 +131,31 @@ function collectObservedDevices(
 function toObservedDeviceFromInventory(input: {
   deviceId: string
   inventory: NetworkDevice | null
+  detail: NetworkDevice | null
   graphNode: NetworkTopologyNode | null
   curatedNode: CuratedTopologyNode | null
   managed: boolean
 }): LocalTopologyObservedDevice {
-  const { inventory, graphNode, curatedNode, managed, deviceId } = input
+  const { inventory, detail, graphNode, curatedNode, managed, deviceId } = input
+  const identity = completeCuratedDeviceIdentity({
+    inventory,
+    detail,
+    graph: graphNode,
+    curatedIp: curatedNode?.ipAddress ?? null,
+  })
   return {
     id: deviceId,
     hostname:
-      inventory?.hostname ?? graphNode?.hostname ?? curatedNode?.hostname ?? null,
-    managementIp:
-      inventory?.managementIp ??
-      graphNode?.managementIp ??
-      curatedNode?.ipAddress ??
+      inventory?.hostname ??
+      detail?.hostname ??
+      graphNode?.hostname ??
+      curatedNode?.hostname ??
       null,
-    macAddress: inventory?.macAddress ?? null,
-    platform: inventory?.manufacturer ?? null,
-    board: inventory?.model ?? null,
-    version: inventory?.firmwareVersion ?? null,
+    managementIp: identity.managementIp,
+    macAddress: identity.macAddress,
+    platform: identity.manufacturer,
+    board: identity.model,
+    version: identity.firmwareVersion,
     discoveredBy: null,
     origin: inventory?.origin ?? graphNode?.origin ?? null,
     observedInterfaceName: null,
@@ -157,7 +169,7 @@ function toObservedDeviceFromInventory(input: {
     lastPollAt: inventory?.lastPollAt ?? graphNode?.lastPollAt ?? null,
     managed,
     downstream: [],
-    agentId: inventory?.agentId ?? graphNode?.agentId ?? null,
+    agentId: identity.agentId,
     observations: [],
   }
 }
@@ -181,11 +193,20 @@ export function NetworkTopologyScreen() {
   const queryClient = useQueryClient()
   const [selectedCoreId, setSelectedCoreId] = useState<string | null>(null)
   const { data, error, isPending } = useNetworkTopologyQuery(selectedCoreId)
-  const { data: inventoryDevices = [] } = useNetworkDevicesQuery()
+  const inventoryQuery = useNetworkDevicesQuery()
+  const inventoryDevices = inventoryQuery.data ?? []
   const [selection, setSelection] = useState<TopologySelection | null>(null)
   const [observedId, setObservedId] = useState<string | null>(null)
   const [cpeGroupKey, setCpeGroupKey] = useState<string | null>(null)
   const [curatedDeviceId, setCuratedDeviceId] = useState<string | null>(null)
+  const curatedDetailId = curatedDeviceDetailQueryId({
+    curatedDeviceId,
+    inventoryReady: inventoryQuery.isFetched,
+    inventoryDeviceIds: inventoryDevices.map((device) => device.id),
+  })
+  const { data: curatedDeviceDetail } = useNetworkDeviceQuery(curatedDetailId)
+  const curatedDeviceRecord =
+    curatedDeviceDetail?.id === curatedDeviceId ? curatedDeviceDetail : null
   const [manageOpen, setManageOpen] = useState(false)
   const [manageMode, setManageMode] = useState<"administer" | "replace">(
     "administer"
@@ -258,12 +279,14 @@ export function NetworkTopologyScreen() {
     return toObservedDeviceFromInventory({
       deviceId: curatedDeviceId,
       inventory,
+      detail: curatedDeviceRecord,
       graphNode,
       curatedNode,
       managed,
     })
   }, [
     curatedDeviceId,
+    curatedDeviceRecord,
     inventoryDevices,
     graph.nodes,
     visibleCurated,
@@ -534,7 +557,10 @@ export function NetworkTopologyScreen() {
               agentName={
                 inventoryDevices.find(
                   (item) => item.id === selectedDetailDevice.id
-                )?.agentName ?? null
+                )?.agentName ??
+                (curatedDeviceRecord?.id === selectedDetailDevice.id
+                  ? curatedDeviceRecord.agentName
+                  : null)
               }
               state={managementStateForDevice(
                 discoveryJobs,
