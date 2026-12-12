@@ -16,7 +16,10 @@ import {
   collectDiscoveryJobDeviceIds,
   selectAvailableCuratedTopologyDevices,
 } from "../lib/network/topology/available-devices.ts"
-import { selectSelectableTopologyCores } from "../lib/network/topology/selectable-cores.ts"
+import {
+  discoveryClassifiedCoreIds,
+  selectSelectableTopologyCores,
+} from "../lib/network/topology/selectable-cores.ts"
 
 const root = resolve(import.meta.dirname, "..")
 
@@ -70,21 +73,23 @@ const oldAndReverseLinks = [
 ]
 
 function coreIds() {
+  const devices = [
+    pilar,
+    malagueno,
+    device(NEIGHBOR, {
+      hostname: "ALS Pilar",
+      managementIp: "10.100.103.27",
+    }),
+    device("other-company-same-ip", {
+      companyId: OTHER,
+      hostname: "Pilar ajeno",
+      managementIp: "177.53.120.17",
+    }),
+  ]
   return selectSelectableTopologyCores(
-    [
-      pilar,
-      malagueno,
-      device(NEIGHBOR, {
-        hostname: "ALS Pilar",
-        managementIp: "10.100.103.27",
-      }),
-      device("other-company-same-ip", {
-        companyId: OTHER,
-        hostname: "Pilar ajeno",
-        managementIp: "177.53.120.17",
-      }),
-    ],
-    targets
+    devices,
+    targets,
+    new Set(devices.map((item) => item.id))
   ).map((core) => core.id)
 }
 
@@ -111,8 +116,13 @@ test("los enlaces inversos no ocultan a ninguno de los dos", () => {
 })
 
 test("un dispositivo sin destino activo no aparece como Core", () => {
+  const withoutPilarDevices = [
+    pilar,
+    malagueno,
+    device(NEIGHBOR, { managementIp: "10.100.103.27" }),
+  ]
   const withoutPilarTarget = selectSelectableTopologyCores(
-    [pilar, malagueno, device(NEIGHBOR, { managementIp: "10.100.103.27" })],
+    withoutPilarDevices,
     [
       { companyId: COMPANY, agentId: AGENT, host: "177.53.120.11" },
       {
@@ -121,7 +131,8 @@ test("un dispositivo sin destino activo no aparece como Core", () => {
         host: "177.53.120.17",
         deletedAt: "2026-11-26T23:00:00.000Z",
       },
-    ]
+    ],
+    new Set(withoutPilarDevices.map((item) => item.id))
   )
   assert.deepEqual(
     withoutPilarTarget.map((core) => core.id),
@@ -130,16 +141,97 @@ test("un dispositivo sin destino activo no aparece como Core", () => {
   assert.equal(
     selectSelectableTopologyCores(
       [device("wrong-agent", { managementIp: "177.53.120.17", agentId: OTHER_AGENT })],
-      targets
+      targets,
+      new Set(["wrong-agent"])
     ).length,
     0
   )
   assert.equal(
     selectSelectableTopologyCores(
       [device(PILAR, { managementIp: "177.53.120.17", deletedAt: "2026-11-01T00:00:00.000Z" })],
-      targets
+      targets,
+      new Set([PILAR])
     ).length,
     0
+  )
+})
+
+test("el selector conserva solo los destinos que Discovery clasifica como CORE", () => {
+  const core = device("core-rio", {
+    hostname: "RB3011 - Core Rio Segundo",
+    managementIp: "177.53.120.12",
+    manufacturer: "MikroTik",
+    model: "RB3011UiAS",
+  })
+  const accessPoint = device("ase2", {
+    hostname: "ASE2",
+    managementIp: "10.100.102.15",
+    manufacturer: "MikroTik",
+    model: "RB921GS-5HPacD r2",
+  })
+  const netpower = device("netpower", {
+    hostname: "ALS Rio Segundo - SW1 Netpower",
+    managementIp: "10.100.102.4",
+    manufacturer: "MikroTik",
+    model: "CRS318-16P-2S+",
+  })
+  const radio = device("radio", {
+    hostname: "AS 7",
+    managementIp: "10.100.101.13",
+    manufacturer: "MikroTik",
+    model: "OmniTIK U-5HnD r2",
+  })
+  const devices = [core, accessPoint, netpower, radio]
+  const credentialTargets = devices.map((item) => ({
+    companyId: COMPANY,
+    agentId: AGENT,
+    host: item.managementIp,
+  }))
+  const vlan = {
+    id: "vlan-102",
+    deviceId: core.id,
+    name: "vlan102",
+    description: "Gestion",
+    interfaceType: "vlan",
+  }
+  const bridge = {
+    id: "bridge-lan",
+    deviceId: core.id,
+    name: "bridge1",
+    description: null,
+    interfaceType: "bridge",
+  }
+  const classified = discoveryClassifiedCoreIds({
+    devices,
+    targets: credentialTargets,
+    links: [
+      {
+        fromDeviceId: core.id,
+        toDeviceId: accessPoint.id,
+        fromInterfaceId: vlan.id,
+        toInterfaceId: null,
+      },
+      {
+        fromDeviceId: core.id,
+        toDeviceId: netpower.id,
+        fromInterfaceId: bridge.id,
+        toInterfaceId: null,
+      },
+      {
+        fromDeviceId: core.id,
+        toDeviceId: radio.id,
+        fromInterfaceId: vlan.id,
+        toInterfaceId: null,
+      },
+    ],
+    interfaces: [vlan, bridge],
+  })
+  assert.deepEqual([...classified], [core.id])
+  assert.deepEqual(
+    selectSelectableTopologyCores(devices, credentialTargets, classified).map(
+      (item) => item.id
+    ),
+    [core.id]
   )
 })
 
@@ -268,6 +360,10 @@ test("el selector de la página no usa la jerarquía MNDP", () => {
   assert.match(page, /selectTopologyRootIds\(managedIdList, directedLinks\)/)
   assert.match(page, /excludedFromNested/)
   assert.match(selector, /isManagedNetworkDevice/)
+  assert.match(selector, /discoveryCoreIds/)
+  assert.match(selector, /discoveryClassifiedCoreIds/)
+  assert.match(page, /discoveryCoreIds/)
+  assert.doesNotMatch(selector, /\.manufacturer|\.model|deviceType|MikroTik/)
   assert.doesNotMatch(selector, /selectTopologyRootIds|listManagedParentIds|network_links/)
   assert.match(
     page.slice(page.indexOf("const latest ="), page.indexOf("const statuses")),

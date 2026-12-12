@@ -99,7 +99,16 @@ const AREA_ITEM_HREFS: Record<SidebarAreaId, readonly string[]> = {
     "/subscriptions",
   ],
   isp: ["/servicios", "/conexiones"],
-  network: ["/network", "/network/agents", "/network/sites", "/network/devices", "/network/topology", "/network/discovery"],
+  network: [
+    "/network",
+    "/network/agents",
+    "/network/sites",
+    "/network/devices",
+    "/network/topology",
+    "/network/noc",
+    "/network/alarms",
+    "/network/discovery",
+  ],
   field: ["/cuadrillas", "/contratistas", "/materiales", "/evidencias"],
   analysis: [
     "/activity/executive-center",

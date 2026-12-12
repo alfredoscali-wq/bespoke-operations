@@ -33,8 +33,16 @@ import {
   selectAvailableCuratedTopologyDevices,
 } from "@/lib/network/topology/available-devices"
 import { getCuratedTopologyForest } from "@/lib/network/topology/curated-view"
+import {
+  listHiddenTopologyCoreIds,
+  partitionSelectableTopologyCores,
+  resolveActiveTopologyCoreId,
+} from "@/lib/network/topology/hidden-cores"
 import type { TopologyManagedDirectedLink } from "@/lib/network/topology/managed-parents"
-import { selectSelectableTopologyCores } from "@/lib/network/topology/selectable-cores"
+import {
+  discoveryClassifiedCoreIds,
+  selectSelectableTopologyCores,
+} from "@/lib/network/topology/selectable-cores"
 import { listNetworkDiscoveryTargets } from "@/lib/network/targets/queries"
 import type {
   LocalTopologyInterfaceGroup,
@@ -76,6 +84,7 @@ async function loadNetworkTopologySource(
     agentId: string
     host: string
   }>
+  discoveryCoreIds: ReadonlySet<string>
 }> {
   const [devicesResult, targetsResult, linksResult, interfacesResult, statuses] =
     await Promise.all([
@@ -98,7 +107,7 @@ async function loadNetworkTopologySource(
         .is("deleted_at", null),
       client
         .from("network_interfaces")
-        .select("id, device_id, name, status")
+        .select("id, device_id, name, description, interface_type, status")
         .eq("company_id", companyId)
         .is("deleted_at", null),
       listNetworkDeviceOperationalStatuses(client, companyId),
@@ -117,8 +126,22 @@ async function loadNetworkTopologySource(
 
   const interfacesByDevice = new Map<string, NetworkTopologyInterface[]>()
   const interfaceNameById = new Map<string, string>()
+  const observationInterfaces: Array<{
+    id: string
+    deviceId: string
+    name: string
+    description: string | null
+    interfaceType: string | null
+  }> = []
   for (const row of interfacesResult.data ?? []) {
     interfaceNameById.set(row.id, row.name)
+    observationInterfaces.push({
+      id: row.id,
+      deviceId: row.device_id,
+      name: row.name,
+      description: row.description,
+      interfaceType: row.interface_type,
+    })
     const list = interfacesByDevice.get(row.device_id) ?? []
     list.push({ id: row.id, name: row.name, status: row.status })
     interfacesByDevice.set(row.device_id, uniqueTopologyInterfaces(list))
@@ -180,6 +203,21 @@ async function loadNetworkTopologySource(
     ]
   })
 
+  const observationLinks = (linksResult.data ?? []).flatMap((row) => {
+    if (!deviceIds.has(row.from_device_id) || !deviceIds.has(row.to_device_id)) {
+      return []
+    }
+    return [
+      {
+        fromDeviceId: row.from_device_id,
+        toDeviceId: row.to_device_id,
+        fromInterfaceId: row.from_interface_id,
+        toInterfaceId: row.to_interface_id,
+        protocol: row.protocol,
+      },
+    ]
+  })
+
   return {
     graph: buildCanonicalTopologyGraph(devices, rawLinks),
     directedLinks: rawLinks.map((link) => ({
@@ -187,6 +225,20 @@ async function loadNetworkTopologySource(
       toDeviceId: link.toDeviceId,
     })),
     discoveryTargets: targets,
+    discoveryCoreIds: discoveryClassifiedCoreIds({
+      devices: devices.map((device) => ({
+        id: device.id,
+        companyId: device.companyId,
+        agentId: device.agentId,
+        managementIp: device.managementIp,
+        hostname: device.hostname,
+        deviceType: device.deviceType,
+        origin: device.origin,
+      })),
+      targets,
+      links: observationLinks,
+      interfaces: observationInterfaces,
+    }),
   }
 }
 
@@ -382,7 +434,7 @@ export async function getNetworkTopologyPage(
   companyId: string,
   deviceId?: string | null
 ): Promise<NetworkTopologyPage> {
-  const [{ graph, directedLinks, discoveryTargets }, curated, jobHistory, listedTargets] =
+  const [{ graph, directedLinks, discoveryTargets, discoveryCoreIds }, curated, jobHistory, listedTargets] =
     await Promise.all([
       loadNetworkTopologySource(client, companyId),
       getCuratedTopologyForest(client, companyId),
@@ -412,13 +464,32 @@ export async function getNetworkTopologyPage(
       hostname: node.hostname,
       operationalStatus: node.operationalStatus,
     })),
-    discoveryTargets
+    discoveryTargets,
+    discoveryCoreIds
   )
-
+  const hiddenCoreIds = await listHiddenTopologyCoreIds(client, companyId)
+  const { visible: visibleCores, hidden: hiddenCores } =
+    partitionSelectableTopologyCores(cores, hiddenCoreIds)
   const selected =
-    (deviceId ? cores.find((core) => core.id === deviceId) : null) ?? cores[0] ?? null
+    cores.find(
+      (core) =>
+        core.id ===
+        resolveActiveTopologyCoreId({
+          requestedDeviceId: deviceId,
+          selectableCores: cores,
+          visibleCores,
+        })
+    ) ?? null
+  const selector = { cores: visibleCores, hiddenCores }
   if (!selected) {
-    return { graph, cores, local: null, curated, discoveryJobs, managementTargets }
+    return {
+      graph,
+      ...selector,
+      local: null,
+      curated,
+      discoveryJobs,
+      managementTargets,
+    }
   }
 
   const coreNode = graph.nodes.find((node) => node.id === selected.id) ?? null
@@ -449,7 +520,7 @@ export async function getNetworkTopologyPage(
   if (!latest?.latestObservations.jobId) {
     return {
       graph,
-      cores,
+      ...selector,
       local: emptyLocalCoreTopologyView(core),
       curated,
       discoveryJobs,
@@ -568,7 +639,7 @@ export async function getNetworkTopologyPage(
 
   return {
     graph,
-    cores,
+    ...selector,
     local: attachNestedLocalTopology(
       local,
       nestedByDeviceId,

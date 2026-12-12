@@ -57,6 +57,8 @@ test("todos los módulos actuales siguen disponibles", () => {
     "/network/sites",
     "/network/devices",
     "/network/topology",
+    "/network/noc",
+    "/network/alarms",
     "/network/discovery",
     "/cuadrillas",
     "/contratistas",
@@ -107,7 +109,16 @@ test("el menú queda organizado por las áreas laterales", () => {
     "/subscriptions",
   ])
   assert.deepEqual(byArea.isp, ["/servicios", "/conexiones"])
-  assert.deepEqual(byArea.network, ["/network", "/network/agents", "/network/sites", "/network/devices", "/network/topology", "/network/discovery"])
+  assert.deepEqual(byArea.network, [
+    "/network",
+    "/network/agents",
+    "/network/sites",
+    "/network/devices",
+    "/network/topology",
+    "/network/noc",
+    "/network/alarms",
+    "/network/discovery",
+  ])
   assert.deepEqual(byArea.field, [
     "/cuadrillas",
     "/contratistas",

@@ -195,6 +195,26 @@ export const networkTopologyNavItem: NavItem = {
   moduleColor: "ops",
 }
 
+export const networkNocNavItem: NavItem = {
+  title: "NOC",
+  href: "/network/noc",
+  icon: Tv,
+  pageTitle: "NOC",
+  description: "Monitoreo de la topología curada y alarmas activas.",
+  parentHref: "/network",
+  moduleColor: "ops",
+}
+
+export const networkAlarmsNavItem: NavItem = {
+  title: "Alarmas",
+  href: "/network/alarms",
+  icon: TriangleAlert,
+  pageTitle: "Alarmas",
+  description: "Alarmas de red abiertas y su historial.",
+  parentHref: "/network",
+  moduleColor: "ops",
+}
+
 export const networkDiscoveryNavItem: NavItem = {
   title: "Discovery",
   href: "/network/discovery",

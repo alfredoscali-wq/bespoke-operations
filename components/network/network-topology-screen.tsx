@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import { CuratedTopologyEditor } from "@/components/network/curated-topology-editor"
 import { NetworkSubnav } from "@/components/network/network-subnav"
+import { NetworkTopologyCoreSelect } from "@/components/network/network-topology-core-select"
 import { NetworkTopologyManageDialog } from "@/components/network/network-topology-manage-dialog"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
@@ -40,6 +41,10 @@ import {
   findCuratedNodeByDeviceId,
   selectCuratedForestForCore,
 } from "@/lib/network/topology/curated-select"
+import {
+  resolveDisplayedTopologyCoreId,
+  topologyCoreLabel,
+} from "@/lib/network/topology/hidden-cores"
 import { buildObservedDeviceManagementState } from "@/lib/network/topology/management-state"
 import { postNetworkDeviceManage } from "@/lib/network/topology/manage-request"
 import type {
@@ -213,17 +218,31 @@ export function NetworkTopologyScreen() {
   )
   const [manageBusy, setManageBusy] = useState<"test" | "discover" | null>(null)
   const [manageError, setManageError] = useState<string | null>(null)
+  const [coreListBusy, setCoreListBusy] = useState(false)
+  const [coreListError, setCoreListError] = useState<string | null>(null)
   const graph = data?.graph ?? { nodes: [], edges: [] }
   const cores = data?.cores ?? []
+  const hiddenCores = data?.hiddenCores ?? []
   const local = data?.local ?? null
   const curated = data?.curated ?? null
   const discoveryJobs = data?.discoveryJobs ?? []
   const managementTargets = data?.managementTargets ?? []
-  const activeCoreId =
-    selectedCoreId && cores.some((core) => core.id === selectedCoreId)
-      ? selectedCoreId
-      : (cores[0]?.id ?? null)
-  const activeCore = cores.find((core) => core.id === activeCoreId) ?? null
+  const activeCoreId = resolveDisplayedTopologyCoreId({
+    selectedCoreId,
+    visibleCores: cores,
+    hiddenCores,
+  })
+  const activeCore =
+    cores.find((core) => core.id === activeCoreId) ??
+    hiddenCores.find((core) => core.id === activeCoreId) ??
+    (local?.core.id === activeCoreId
+      ? {
+          id: local.core.id,
+          hostname: local.core.hostname,
+          managementIp: local.core.managementIp,
+          operationalStatus: local.core.operationalStatus,
+        }
+      : null)
   const visibleCurated = useMemo(
     () => selectCuratedForestForCore(curated, activeCoreId),
     [curated, activeCoreId]
@@ -354,6 +373,37 @@ export function NetworkTopologyScreen() {
     setCpeGroupKey(interfaceName ?? "")
   }
 
+  async function updateHiddenCore(deviceId: string, method: "POST" | "DELETE") {
+    setCoreListBusy(true)
+    setCoreListError(null)
+    try {
+      const response = await fetch("/api/network/topology/hidden-cores", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId }),
+      })
+      const body = (await response.json()) as {
+        success?: boolean
+        message?: string
+      }
+      if (!response.ok || !body.success) {
+        throw new Error(body.message ?? "No se pudo actualizar el selector.")
+      }
+      await queryClient.invalidateQueries({
+        queryKey: networkQueryKeys.topology(),
+      })
+    } catch (actionError) {
+      const message =
+        actionError instanceof Error
+          ? actionError.message
+          : "No se pudo actualizar el selector."
+      setCoreListError(message)
+      throw actionError
+    } finally {
+      setCoreListBusy(false)
+    }
+  }
+
   async function postManagedAction(intent: "test" | "discover") {
     if (!selectedDetailDevice || manageBusy) return
     setManageBusy(intent)
@@ -392,24 +442,21 @@ export function NetworkTopologyScreen() {
         <NetworkSubnav current="topology" />
       </div>
 
-      {cores.length > 0 ? (
-        <label className="block w-fit space-y-1 text-sm">
-          <span className="text-muted-foreground">Core</span>
-          <select
-            className="block h-9 min-w-64 rounded-md border bg-background px-3"
-            value={activeCoreId ?? ""}
-            onChange={(event) => {
-              setSelectedCoreId(event.target.value)
-              selectCoreNode(event.target.value)
-            }}
-          >
-            {cores.map((core) => (
-              <option key={core.id} value={core.id}>
-                {core.hostname || core.managementIp || core.id}
-              </option>
-            ))}
-          </select>
-        </label>
+      {cores.length > 0 || hiddenCores.length > 0 || activeCoreId ? (
+        <NetworkTopologyCoreSelect
+          cores={cores}
+          hiddenCores={hiddenCores}
+          activeCoreId={activeCoreId}
+          activeLabel={activeCore ? topologyCoreLabel(activeCore) : null}
+          busy={coreListBusy}
+          error={coreListError}
+          onSelect={(coreId) => {
+            setSelectedCoreId(coreId)
+            selectCoreNode(coreId)
+          }}
+          onHide={(coreId) => updateHiddenCore(coreId, "POST")}
+          onRestore={(coreId) => updateHiddenCore(coreId, "DELETE")}
+        />
       ) : null}
 
       {loadError && !data ? (

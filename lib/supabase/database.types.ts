@@ -4826,6 +4826,42 @@ export type Database = {
           },
         ]
       }
+      network_topology_hidden_cores: {
+        Row: {
+          company_id: string
+          created_at: string
+          device_id: string
+          id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          device_id: string
+          id?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          device_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "network_topology_hidden_cores_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "network_topology_hidden_cores_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "network_devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       network_topology_placements: {
         Row: {
           child_interface_id: string | null

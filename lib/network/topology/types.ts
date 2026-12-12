@@ -87,6 +87,7 @@ export type CuratedTopologyForest = {
 export type NetworkTopologyPage = {
   graph: NetworkTopologyGraph
   cores: LocalTopologyCoreOption[]
+  hiddenCores: LocalTopologyCoreOption[]
   local: LocalCoreTopologyView | null
   curated: CuratedTopologyForest | null
   discoveryJobs: NetworkTopologyManagementJob[]

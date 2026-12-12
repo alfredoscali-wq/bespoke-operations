@@ -22,6 +22,7 @@ async function fetchNetworkTopology(
     success: boolean
     graph?: NetworkTopologyPage["graph"]
     cores?: NetworkTopologyPage["cores"]
+    hiddenCores?: NetworkTopologyPage["hiddenCores"]
     local?: NetworkTopologyPage["local"]
     curated?: NetworkTopologyPage["curated"]
     discoveryJobs?: NetworkTopologyPage["discoveryJobs"]
@@ -34,6 +35,7 @@ async function fetchNetworkTopology(
   return {
     graph: body.graph ?? { nodes: [], edges: [] },
     cores: body.cores ?? [],
+    hiddenCores: body.hiddenCores ?? [],
     local: body.local ?? null,
     curated: body.curated ?? null,
     discoveryJobs: body.discoveryJobs ?? [],
