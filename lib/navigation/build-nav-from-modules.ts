@@ -23,6 +23,7 @@ import {
   networkTopologyNavItem,
   networkNocNavItem,
   networkAlarmsNavItem,
+  networkOnCallNavItem,
   networkDiscoveryNavItem,
   reportsNavItem,
   tesoreriaNavItem,
@@ -137,6 +138,7 @@ export function buildNavGroupsFromModuleVisibility(
         existing.items.push(networkTopologyNavItem)
         existing.items.push(networkNocNavItem)
         existing.items.push(networkAlarmsNavItem)
+        existing.items.push(networkOnCallNavItem)
         existing.items.push(networkDiscoveryNavItem)
       }
 
@@ -171,6 +173,7 @@ export function buildNavGroupsFromModuleVisibility(
       items.push(networkTopologyNavItem)
       items.push(networkNocNavItem)
       items.push(networkAlarmsNavItem)
+      items.push(networkOnCallNavItem)
       items.push(networkDiscoveryNavItem)
     }
 

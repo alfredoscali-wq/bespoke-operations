@@ -9,10 +9,7 @@ import {
   type AlarmPushMessenger,
   type NetworkAlarmPushDispatchResult,
 } from "@/lib/network/push/dispatch"
-import {
-  fetchEnabledPushTokensForEmployees,
-  fetchNetworkAlarmPushCandidates,
-} from "@/lib/network/push/fetch-recipients"
+import { fetchEnabledPushTokensForEmployees } from "@/lib/network/push/fetch-recipients"
 import {
   claimNetworkAlarmRecoverySends,
   listNetworkAlarmNotificationRecipientStates,
@@ -45,6 +42,7 @@ export type NotifyNetworkAlarmOpenedDeps = {
   loadCandidates?: (
     companyId: string
   ) => Promise<NetworkAlarmPushCandidate[]>
+  recipients?: readonly NetworkAlarmPushRecipient[]
   resolveMessenger?: () => AlarmPushMessenger | null
 }
 
@@ -166,13 +164,20 @@ export async function notifyNetworkAlarmOpened(
   deps: NotifyNetworkAlarmOpenedDeps = {}
 ): Promise<NetworkAlarmPushSendResult> {
   try {
-    const candidates = deps.loadCandidates
-      ? await deps.loadCandidates(alarm.companyId)
-      : await fetchNetworkAlarmPushCandidates(client, alarm.companyId)
-    const recipients = selectNetworkAlarmPushRecipients(
-      alarm.companyId,
-      candidates
-    )
+    if (!deps.loadCandidates && !deps.recipients) {
+      const { distributeNetworkAlarmOnCall } = await import(
+        "@/lib/network/oncall/distribute"
+      )
+      return distributeNetworkAlarmOnCall(client, alarm, {
+        resolveMessenger: deps.resolveMessenger,
+      })
+    }
+    const recipients = deps.recipients
+      ? [...deps.recipients]
+      : selectNetworkAlarmPushRecipients(
+          alarm.companyId,
+          await deps.loadCandidates!(alarm.companyId)
+        )
 
     if (recipients.length === 0) {
       return emptyResult("no_recipients")

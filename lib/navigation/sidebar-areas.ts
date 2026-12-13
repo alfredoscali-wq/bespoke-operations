@@ -107,6 +107,7 @@ const AREA_ITEM_HREFS: Record<SidebarAreaId, readonly string[]> = {
     "/network/topology",
     "/network/noc",
     "/network/alarms",
+    "/network/oncall",
     "/network/discovery",
   ],
   field: ["/cuadrillas", "/contratistas", "/materiales", "/evidencias"],

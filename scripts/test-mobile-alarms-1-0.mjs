@@ -113,7 +113,8 @@ test("6. Intento de enviar otro companyId → no altera el tenant", () => {
 })
 
 test("7. Empresa sin alarmas → lista vacía", () => {
-  assert.match(service, /alarms: alarms\.map\(mapMobileNetworkAlarm\)/)
+  assert.match(service, /mapMobileNetworkAlarm\(alarm, reception\.get\(alarm\.id\)/)
+  assert.match(service, /eq\("employee_id", employeeId\)/)
   const empty = [].map(mapMobileNetworkAlarm)
   assert.deepEqual(empty, [])
 })

@@ -215,6 +215,16 @@ export const networkAlarmsNavItem: NavItem = {
   moduleColor: "ops",
 }
 
+export const networkOnCallNavItem: NavItem = {
+  title: "Guardias",
+  href: "/network/oncall",
+  icon: CalendarClock,
+  pageTitle: "Guardias",
+  description: "Planificación de quién recibe las alarmas de Network.",
+  parentHref: "/network",
+  moduleColor: "ops",
+}
+
 export const networkDiscoveryNavItem: NavItem = {
   title: "Discovery",
   href: "/network/discovery",

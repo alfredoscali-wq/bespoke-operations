@@ -10,6 +10,7 @@ const ITEMS = [
   { id: "topology", href: "/network/topology", label: "Topología" },
   { id: "noc", href: "/network/noc", label: "NOC" },
   { id: "alarms", href: "/network/alarms", label: "Alarmas" },
+  { id: "oncall", href: "/network/oncall", label: "Guardias" },
   { id: "discovery", href: "/network/discovery", label: "Discovery" },
 ] as const
 

@@ -4464,6 +4464,309 @@ export type Database = {
           },
         ]
       }
+      network_oncall_staff: {
+        Row: {
+          can_primary: boolean
+          can_secondary: boolean
+          company_id: string
+          created_at: string
+          employee_id: string
+          enabled: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          can_primary?: boolean
+          can_secondary?: boolean
+          company_id: string
+          created_at?: string
+          employee_id: string
+          enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          can_primary?: boolean
+          can_secondary?: boolean
+          company_id?: string
+          created_at?: string
+          employee_id?: string
+          enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      network_oncall_assignments: {
+        Row: {
+          company_id: string
+          coverage_end_minute: number | null
+          coverage_start_minute: number | null
+          created_at: string
+          created_by: string | null
+          ends_at: string | null
+          escalation_minutes: number
+          finished_at: string | null
+          finished_by: string | null
+          id: string
+          mode: string
+          recurrence: string
+          starts_at: string
+          status: string
+          time_zone: string
+          updated_at: string
+          updated_by: string | null
+          weekdays: number[]
+        }
+        Insert: {
+          company_id: string
+          coverage_end_minute?: number | null
+          coverage_start_minute?: number | null
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          escalation_minutes?: number
+          finished_at?: string | null
+          finished_by?: string | null
+          id?: string
+          mode: string
+          recurrence: string
+          starts_at: string
+          status?: string
+          time_zone?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Update: {
+          company_id?: string
+          coverage_end_minute?: number | null
+          coverage_start_minute?: number | null
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          escalation_minutes?: number
+          finished_at?: string | null
+          finished_by?: string | null
+          id?: string
+          mode?: string
+          recurrence?: string
+          starts_at?: string
+          status?: string
+          time_zone?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
+      network_oncall_participants: {
+        Row: {
+          assignment_id: string
+          company_id: string
+          employee_id: string
+          id: string
+          role: string
+        }
+        Insert: {
+          assignment_id: string
+          company_id: string
+          employee_id: string
+          id?: string
+          role: string
+        }
+        Update: {
+          assignment_id?: string
+          company_id?: string
+          employee_id?: string
+          id?: string
+          role?: string
+        }
+        Relationships: []
+      }
+      network_oncall_overrides: {
+        Row: {
+          assignment_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          ends_at: string
+          id: string
+          kind: string
+          reason: string | null
+          replaced_employee_id: string
+          replacement_employee_id: string | null
+          starts_at: string
+        }
+        Insert: {
+          assignment_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          ends_at: string
+          id?: string
+          kind: string
+          reason?: string | null
+          replaced_employee_id: string
+          replacement_employee_id?: string | null
+          starts_at: string
+        }
+        Update: {
+          assignment_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string
+          id?: string
+          kind?: string
+          reason?: string | null
+          replaced_employee_id?: string
+          replacement_employee_id?: string | null
+          starts_at?: string
+        }
+        Relationships: []
+      }
+      network_oncall_events: {
+        Row: {
+          actor_id: string | null
+          alarm_id: string | null
+          assignment_id: string | null
+          company_id: string
+          created_at: string
+          detail: Json
+          employee_id: string | null
+          event_type: string
+          id: string
+          override_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          alarm_id?: string | null
+          assignment_id?: string | null
+          company_id: string
+          created_at?: string
+          detail?: Json
+          employee_id?: string | null
+          event_type: string
+          id?: string
+          override_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          alarm_id?: string | null
+          assignment_id?: string | null
+          company_id?: string
+          created_at?: string
+          detail?: Json
+          employee_id?: string | null
+          event_type?: string
+          id?: string
+          override_id?: string | null
+        }
+        Relationships: []
+      }
+      network_oncall_alarm_routes: {
+        Row: {
+          alarm_id: string
+          assignment_id: string | null
+          claim_token: string | null
+          claimed_at: string | null
+          company_id: string
+          created_at: string
+          escalation_minutes: number
+          mode: string | null
+          next_due_at: string | null
+          next_level: number | null
+          no_coverage: boolean
+          schedule_conflict: boolean
+          status: string
+          updated_at: string
+          waves: Json
+        }
+        Insert: {
+          alarm_id: string
+          assignment_id?: string | null
+          claim_token?: string | null
+          claimed_at?: string | null
+          company_id: string
+          created_at?: string
+          escalation_minutes: number
+          mode?: string | null
+          next_due_at?: string | null
+          next_level?: number | null
+          no_coverage?: boolean
+          schedule_conflict?: boolean
+          status: string
+          updated_at?: string
+          waves?: Json
+        }
+        Update: {
+          alarm_id?: string
+          assignment_id?: string | null
+          claim_token?: string | null
+          claimed_at?: string | null
+          company_id?: string
+          created_at?: string
+          escalation_minutes?: number
+          mode?: string | null
+          next_due_at?: string | null
+          next_level?: number | null
+          no_coverage?: boolean
+          schedule_conflict?: boolean
+          status?: string
+          updated_at?: string
+          waves?: Json
+        }
+        Relationships: []
+      }
+      network_oncall_deliveries: {
+        Row: {
+          alarm_id: string
+          attempt_token: string | null
+          attempted_at: string | null
+          company_id: string
+          confirmed_at: string | null
+          created_at: string
+          employee_id: string
+          error_code: string | null
+          id: string
+          level: number
+          recipient_role: string
+          send_outcome: string
+          sent_at: string | null
+        }
+        Insert: {
+          alarm_id: string
+          attempt_token?: string | null
+          attempted_at?: string | null
+          company_id: string
+          confirmed_at?: string | null
+          created_at?: string
+          employee_id: string
+          error_code?: string | null
+          id?: string
+          level: number
+          recipient_role: string
+          send_outcome: string
+          sent_at?: string | null
+        }
+        Update: {
+          alarm_id?: string
+          attempt_token?: string | null
+          attempted_at?: string | null
+          company_id?: string
+          confirmed_at?: string | null
+          created_at?: string
+          employee_id?: string
+          error_code?: string | null
+          id?: string
+          level?: number
+          recipient_role?: string
+          send_outcome?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
       network_push_tokens: {
         Row: {
           company_id: string

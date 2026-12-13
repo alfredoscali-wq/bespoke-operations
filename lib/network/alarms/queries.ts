@@ -13,6 +13,7 @@ import {
 import type { NetworkAlarmAction } from "@/lib/network/alarms/evaluate"
 import { writeNetworkAlarmEvent } from "@/lib/network/alarms/events"
 import { networkAlarmMttaMs, networkAlarmMttrMs } from "@/lib/network/alarms/metrics"
+import { stopOnCallEscalation } from "@/lib/network/oncall/distribute"
 import {
   notifyNetworkAlarmOpened,
   notifyNetworkAlarmRecovered,
@@ -202,6 +203,15 @@ export async function applyNetworkAlarmActions(
         .maybeSingle()
       if (error) throw new Error(error.message)
       if (resolved) {
+        try {
+          await stopOnCallEscalation(client, resolved.company_id, resolved.id)
+        } catch (stopError) {
+          console.error("[network-oncall] Failed to stop escalation.", {
+            alarmId: resolved.id,
+            companyId: resolved.company_id,
+            message: stopError instanceof Error ? stopError.message : "unknown",
+          })
+        }
         const resolvedEvent = await writeNetworkAlarmEvent(client, {
           companyId: resolved.company_id,
           alarmId: resolved.id,
