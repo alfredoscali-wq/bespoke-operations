@@ -121,9 +121,19 @@ export const NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS = [
   },
 ] as const
 
+export const NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS = [
+  {
+    value: "snmp-161",
+    label: "SNMP v2c (161)",
+    protocol: "snmp" as const satisfies NetworkTargetProtocol,
+    port: 161,
+  },
+] as const
+
 export type NetworkDiscoveryTransport =
   | (typeof NETWORK_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
   | (typeof NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
+  | (typeof NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
 
 export function isNetworkDiscoveryTransport(
   value: string
@@ -131,6 +141,9 @@ export function isNetworkDiscoveryTransport(
   return (
     NETWORK_DISCOVERY_TRANSPORT_OPTIONS.some((option) => option.value === value) ||
     NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.some(
+      (option) => option.value === value
+    ) ||
+    NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS.some(
       (option) => option.value === value
     )
   )
@@ -142,6 +155,9 @@ export function networkDiscoveryTransportPayload(
   const option =
     NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find((item) => item.value === transport) ??
     NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.value === transport
+    ) ??
+    NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS.find(
       (item) => item.value === transport
     )
   return option
@@ -159,9 +175,13 @@ export function networkDiscoveryTransportFromPayload(
     ) ??
     NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
       (item) => item.protocol === protocol && item.port === port
+    ) ??
+    NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
     )
   if (option) return option.value
   if (protocol === "https") return "https-443"
+  if (protocol === "snmp") return "snmp-161"
   return protocol === "rest" ? "rest" : "api"
 }
 
@@ -174,6 +194,9 @@ export function networkDiscoveryTransportLabel(
       (item) => item.protocol === protocol && item.port === port
     ) ??
     NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
+    ) ??
+    NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS.find(
       (item) => item.protocol === protocol && item.port === port
     )
   return option?.label ?? `${protocol.toUpperCase()} (${port})`

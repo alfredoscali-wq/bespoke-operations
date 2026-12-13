@@ -89,7 +89,13 @@ export async function insertNetworkDiscoveryTarget(
       name: draft.name,
       vendor: draft.vendor,
       host: draft.host,
-      port: draft.port ?? (draft.protocol === "https" || draft.protocol === "rest" ? 443 : 8728),
+      port:
+        draft.port ??
+        (draft.protocol === "snmp"
+          ? 161
+          : draft.protocol === "https" || draft.protocol === "rest"
+            ? 443
+            : 8728),
       protocol: draft.protocol,
       username: draft.username,
       secret_ciphertext: secret.ciphertext,
@@ -149,7 +155,13 @@ export async function updateNetworkDiscoveryTarget(
       name: draft.name,
       vendor: draft.vendor,
       host: draft.host,
-      port: draft.port ?? (draft.protocol === "https" || draft.protocol === "rest" ? 443 : 8728),
+      port:
+        draft.port ??
+        (draft.protocol === "snmp"
+          ? 161
+          : draft.protocol === "https" || draft.protocol === "rest"
+            ? 443
+            : 8728),
       protocol: draft.protocol,
       username: draft.username,
     }

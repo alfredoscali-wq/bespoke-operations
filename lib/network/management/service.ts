@@ -227,9 +227,11 @@ export async function administerObservedNetworkDevice(
     connector.profile,
     parsed.draft.protocol,
     parsed.draft.port ??
-      (parsed.draft.protocol === "https" || parsed.draft.protocol === "rest"
-        ? 443
-        : 8728)
+      (parsed.draft.protocol === "snmp"
+        ? 161
+        : parsed.draft.protocol === "https" || parsed.draft.protocol === "rest"
+          ? 443
+          : 8728)
   )
   if (!access) {
     return {

@@ -51,6 +51,7 @@ import {
   NETWORK_DISCOVERY_TRANSPORT_OPTIONS,
   NETWORK_JOB_STATUS_LABELS,
   NETWORK_JOB_STATUS_TONES,
+  NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS,
   NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS,
   formatNetworkLastSeen,
   isNetworkDiscoveryTransport,
@@ -207,10 +208,17 @@ export function NetworkDiscoveryScreen() {
     try {
       const transportPayload = networkDiscoveryTransportPayload(transport)
       const parsedPort = Number(port)
-      const nextPort =
-        vendor === "ubiquiti" && Number.isInteger(parsedPort) && parsedPort > 0
-          ? parsedPort
-          : transportPayload.port
+      const usesCustomPort =
+        (vendor === "ubiquiti" || vendor === "vsol" || vendor === "zte") &&
+        Number.isInteger(parsedPort) &&
+        parsedPort > 0
+      const nextPort = usesCustomPort ? parsedPort : transportPayload.port
+      const protocol =
+        vendor === "ubiquiti"
+          ? "https"
+          : vendor === "vsol" || vendor === "zte"
+            ? "snmp"
+            : transportPayload.protocol
       const response = await fetch("/api/network/targets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -219,7 +227,7 @@ export function NetworkDiscoveryScreen() {
           host,
           username,
           password,
-          protocol: vendor === "ubiquiti" ? "https" : transportPayload.protocol,
+          protocol,
           port: nextPort,
           vendor,
           agentId,
@@ -579,11 +587,20 @@ export function NetworkDiscoveryScreen() {
             <Select
               value={vendor}
               onValueChange={(value) => {
-                if (value === "ubiquiti" || value === "mikrotik") {
+                if (
+                  value === "ubiquiti" ||
+                  value === "mikrotik" ||
+                  value === "vsol" ||
+                  value === "zte"
+                ) {
                   setVendor(value)
                   if (value === "ubiquiti") {
                     setTransport("https-443")
                     setPort("443")
+                  } else if (value === "vsol" || value === "zte") {
+                    setTransport("snmp-161")
+                    setPort("161")
+                    setUsername("public")
                   } else {
                     setTransport("api")
                   }
@@ -596,6 +613,8 @@ export function NetworkDiscoveryScreen() {
               <SelectContent>
                 <SelectItem value="mikrotik">MikroTik</SelectItem>
                 <SelectItem value="ubiquiti">Ubiquiti</SelectItem>
+                <SelectItem value="vsol">V-SOL</SelectItem>
+                <SelectItem value="zte">ZTE</SelectItem>
               </SelectContent>
             </Select>
             <Input
@@ -609,13 +628,21 @@ export function NetworkDiscoveryScreen() {
               onChange={(event) => setHost(event.target.value)}
             />
             <Input
-              placeholder="Usuario"
+              placeholder={
+                vendor === "vsol" || vendor === "zte"
+                  ? "Etiqueta community (ej. public)"
+                  : "Usuario"
+              }
               autoComplete="off"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
             <Input
-              placeholder="Contraseña"
+              placeholder={
+                vendor === "vsol" || vendor === "zte"
+                  ? "Community SNMP (solo lectura)"
+                  : "Contraseña"
+              }
               type="password"
               autoComplete="new-password"
               value={password}
@@ -662,6 +689,27 @@ export function NetworkDiscoveryScreen() {
                 </Select>
                 <Input
                   placeholder="Puerto HTTPS"
+                  inputMode="numeric"
+                  value={port}
+                  onChange={(event) => setPort(event.target.value)}
+                />
+              </>
+            ) : vendor === "vsol" || vendor === "zte" ? (
+              <>
+                <Select value="snmp-161" disabled>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NETWORK_OLT_SNMP_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  placeholder="Puerto SNMP"
                   inputMode="numeric"
                   value={port}
                   onChange={(event) => setPort(event.target.value)}

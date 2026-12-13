@@ -65,6 +65,36 @@ export function ubiquitiManagementProfile(): NetworkManagementProfile {
   }
 }
 
+export function vsolManagementProfile(): NetworkManagementProfile {
+  return {
+    vendor: "vsol",
+    implemented: true,
+    accessOptions: [
+      {
+        id: "snmp-161",
+        label: "SNMP v2c (OLT)",
+        protocol: "snmp",
+        port: 161,
+      },
+    ],
+  }
+}
+
+export function zteManagementProfile(): NetworkManagementProfile {
+  return {
+    vendor: "zte",
+    implemented: true,
+    accessOptions: [
+      {
+        id: "snmp-161",
+        label: "SNMP v2c (OLT)",
+        protocol: "snmp",
+        port: 161,
+      },
+    ],
+  }
+}
+
 export function unimplementedManagementProfile(
   vendor: NetworkVendor
 ): NetworkManagementProfile {
@@ -81,6 +111,8 @@ export function getNetworkManagementProfile(
   if (!vendor) return null
   if (vendor === "mikrotik") return mikrotikManagementProfile()
   if (vendor === "ubiquiti") return ubiquitiManagementProfile()
+  if (vendor === "vsol") return vsolManagementProfile()
+  if (vendor === "zte") return zteManagementProfile()
   return unimplementedManagementProfile(vendor)
 }
 

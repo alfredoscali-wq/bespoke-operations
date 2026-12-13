@@ -151,7 +151,7 @@ test("validación de destino Ubiquiti HTTPS y rechazo de API RouterOS", () => {
   })
   assert.equal(api.ok, false)
 
-  const zte = validateNetworkDiscoveryTargetDraft({
+  const zteHttps = validateNetworkDiscoveryTargetDraft({
     agentId: "agent-1",
     name: "OLT",
     vendor: "zte",
@@ -160,7 +160,7 @@ test("validación de destino Ubiquiti HTTPS y rechazo de API RouterOS", () => {
     username: "admin",
     password: "secret",
   })
-  assert.equal(zte.ok, false)
+  assert.equal(zteHttps.ok, false)
 
   const mikrotik = validateNetworkDiscoveryTargetDraft({
     agentId: "agent-1",

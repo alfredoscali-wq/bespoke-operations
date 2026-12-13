@@ -89,7 +89,7 @@ export const NETWORK_VENDORS = [
 
 export type NetworkVendor = (typeof NETWORK_VENDORS)[number]
 
-export const NETWORK_TARGET_PROTOCOLS = ["api", "rest", "https"] as const
+export const NETWORK_TARGET_PROTOCOLS = ["api", "rest", "https", "snmp"] as const
 
 export type NetworkTargetProtocol = (typeof NETWORK_TARGET_PROTOCOLS)[number]
 

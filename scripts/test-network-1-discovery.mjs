@@ -620,7 +620,7 @@ test("identity y neighbor print usan el mismo decoder del codec", () => {
 
 test("registry deja conectores futuros sin cambiar el runner", () => {
   assert.throws(
-    () => getNetworkConnector({ vendor: "zte", targetId: "t", siteId: null }),
+    () => getNetworkConnector({ vendor: "huawei", targetId: "t", siteId: null }),
     ConnectorError
   )
   const mikrotik = getNetworkConnector({
@@ -635,6 +635,18 @@ test("registry deja conectores futuros sin cambiar el runner", () => {
     siteId: null,
   })
   assert.equal(ubiquiti.vendor, "ubiquiti")
+  const vsol = getNetworkConnector({
+    vendor: "vsol",
+    targetId: "t",
+    siteId: null,
+  })
+  assert.equal(vsol.vendor, "vsol")
+  const zte = getNetworkConnector({
+    vendor: "zte",
+    targetId: "t",
+    siteId: null,
+  })
+  assert.equal(zte.vendor, "zte")
 })
 
 test("Activity y Audit reutilizan engines existentes", () => {

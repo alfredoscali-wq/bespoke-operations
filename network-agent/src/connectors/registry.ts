@@ -3,8 +3,10 @@ import type { ConnectorAccess, NetworkConnector } from "./types"
 import { ConnectorError } from "./types"
 import { createMikrotikConnector } from "./mikrotik"
 import { createUbiquitiConnector } from "./ubiquiti"
+import { createVsolConnector } from "./vsol"
+import { createZteConnector } from "./zte"
 
-const FUTURE_VENDORS: NetworkVendor[] = ["zte", "huawei", "vsol"]
+const FUTURE_VENDORS: NetworkVendor[] = ["huawei"]
 
 export function getNetworkConnector(input: {
   vendor: string
@@ -20,6 +22,20 @@ export function getNetworkConnector(input: {
 
   if (input.vendor === "ubiquiti") {
     return createUbiquitiConnector({
+      targetId: input.targetId,
+      siteId: input.siteId,
+    })
+  }
+
+  if (input.vendor === "vsol") {
+    return createVsolConnector({
+      targetId: input.targetId,
+      siteId: input.siteId,
+    })
+  }
+
+  if (input.vendor === "zte") {
+    return createZteConnector({
       targetId: input.targetId,
       siteId: input.siteId,
     })

@@ -97,18 +97,25 @@ export function isNetworkTargetProtocol(
 }
 
 export function defaultNetworkTargetPort(protocol: NetworkTargetProtocol): number {
+  if (protocol === "snmp") return 161
   if (protocol === "rest" || protocol === "https") return 443
   return 8728
 }
 
 export function isImplementedNetworkVendor(value: unknown): value is NetworkVendor {
-  return value === "mikrotik" || value === "ubiquiti"
+  return (
+    value === "mikrotik" ||
+    value === "ubiquiti" ||
+    value === "vsol" ||
+    value === "zte"
+  )
 }
 
 export function protocolsForNetworkVendor(
   vendor: NetworkVendor
 ): readonly NetworkTargetProtocol[] {
   if (vendor === "ubiquiti") return ["https"]
+  if (vendor === "vsol" || vendor === "zte") return ["snmp"]
   return ["api", "rest"]
 }
 
@@ -175,7 +182,9 @@ function parseNetworkDiscoveryTargetFields(input: {
       message:
         input.vendor === "ubiquiti"
           ? "Ubiquiti admite HTTPS como protocolo de gestión."
-          : "El protocolo debe ser api o rest.",
+          : input.vendor === "vsol" || input.vendor === "zte"
+            ? "Las OLT V-SOL y ZTE admiten SNMP como protocolo de gestión."
+            : "El protocolo debe ser api o rest.",
     }
   }
   if (!username) {

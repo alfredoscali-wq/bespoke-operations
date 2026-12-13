@@ -1,0 +1,106 @@
+import type { DiscoverySnapshot } from "@/lib/network/discovery/contract"
+import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
+import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
+import type { ConnectorAccess, NetworkConnector } from "../types"
+import { collectVsolFacts } from "./collect"
+import {
+  isVsolAuthFailure,
+  mapVsolTransportError,
+  VsolConnectorError,
+} from "./errors"
+import { mapVsolFactsToSnapshot } from "./map-discovery"
+import { mapVsolFactsToMonitoring } from "./map-monitoring"
+
+const DEFAULT_TIMEOUT_MS = 8_000
+
+function emptyFacts(): Awaited<ReturnType<typeof collectVsolFacts>> {
+  return {
+    hostname: null,
+    model: null,
+    firmwareVersion: null,
+    serialNumber: null,
+    sysObjectId: null,
+    sysDescr: null,
+    family: "unknown",
+    profileId: "none",
+    uptime: null,
+    cpuLoad: null,
+    memoryTotal: null,
+    memoryAvailable: null,
+    temperature: null,
+    warnings: [],
+  }
+}
+
+export function createVsolConnector(
+  input: {
+    targetId: string
+    siteId: string | null
+  },
+  deps: { snmpClientFactory?: SnmpClientFactory } = {}
+): NetworkConnector {
+  const factory = deps.snmpClientFactory ?? defaultSnmpClientFactory
+
+  function clientFor(access: ConnectorAccess) {
+    return factory({
+      host: access.host,
+      port: access.port,
+      community: access.password,
+      timeoutMs: access.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    })
+  }
+
+  return {
+    vendor: "vsol",
+    async testConnection(access: ConnectorAccess): Promise<void> {
+      try {
+        await collectVsolFacts(clientFor(access))
+      } catch (error) {
+        throw mapVsolTransportError(error, access.host, access.port)
+      }
+    },
+    async discover(access: ConnectorAccess): Promise<DiscoverySnapshot> {
+      try {
+        const facts = await collectVsolFacts(clientFor(access))
+        return mapVsolFactsToSnapshot({
+          host: access.host,
+          targetId: input.targetId,
+          siteId: input.siteId,
+          facts,
+        })
+      } catch (error) {
+        throw mapVsolTransportError(error, access.host, access.port)
+      }
+    },
+    async poll(
+      access: ConnectorAccess,
+      meta: { deviceId: string }
+    ): Promise<MonitoringSnapshot> {
+      try {
+        const facts = await collectVsolFacts(clientFor(access))
+        return mapVsolFactsToMonitoring({
+          host: access.host,
+          deviceId: meta.deviceId,
+          targetId: input.targetId,
+          facts,
+          authenticated: true,
+        })
+      } catch (error) {
+        const mapped =
+          error instanceof VsolConnectorError
+            ? error
+            : mapVsolTransportError(error, access.host, access.port)
+        if (mapped.kind === "auth" || mapped.kind === "protocol" || isVsolAuthFailure(mapped)) {
+          return mapVsolFactsToMonitoring({
+            host: access.host,
+            deviceId: meta.deviceId,
+            targetId: input.targetId,
+            facts: emptyFacts(),
+            authenticated: false,
+          })
+        }
+        throw mapped
+      }
+    },
+  }
+}
