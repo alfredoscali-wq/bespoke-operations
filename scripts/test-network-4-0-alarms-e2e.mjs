@@ -57,6 +57,7 @@ function matches(row, filters) {
     const value = row[filter.col]
     if (filter.op === "is") return value === filter.val
     if (filter.op === "neq") return value !== filter.val
+    if (filter.op === "in") return Array.isArray(filter.val) && filter.val.includes(value)
     return value === filter.val
   })
 }
@@ -118,6 +119,10 @@ function createIsolatedClient() {
       },
       is(col, val) {
         state.filters.push({ op: "is", col, val })
+        return chain
+      },
+      in(col, val) {
+        state.filters.push({ op: "in", col, val })
         return chain
       },
       order() {

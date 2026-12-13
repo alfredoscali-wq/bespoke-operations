@@ -236,6 +236,145 @@ export async function persistNetworkAlarmNotificationSends(
   }
 }
 
+export type NetworkAlarmNotificationRecipientState = {
+  employeeId: string
+  recoverySendOutcome: string | null
+}
+
+function recoveryOutcome(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  return trimmed || null
+}
+
+export async function listNetworkAlarmNotificationRecipientStates(
+  client: Client,
+  input: { companyId: string; alarmId: string }
+): Promise<NetworkAlarmNotificationRecipientState[]> {
+  const { data, error } = await client
+    .from("network_alarm_notifications")
+    .select("employee_id, send_outcome, recovery_send_outcome")
+    .eq("company_id", input.companyId)
+    .eq("alarm_id", input.alarmId)
+    .in("send_outcome", [...NETWORK_ALARM_NOTIFICATION_OUTCOMES])
+  if (error) throw new Error(error.message)
+
+  const seen = new Set<string>()
+  const states: NetworkAlarmNotificationRecipientState[] = []
+  for (const row of data ?? []) {
+    const employeeId =
+      typeof row.employee_id === "string" ? row.employee_id.trim() : ""
+    if (!employeeId || seen.has(employeeId)) continue
+    if (!isOutcome(row.send_outcome)) continue
+    seen.add(employeeId)
+    states.push({
+      employeeId,
+      recoverySendOutcome: recoveryOutcome(row.recovery_send_outcome),
+    })
+  }
+  states.sort((left, right) => left.employeeId.localeCompare(right.employeeId))
+  return states
+}
+
+export async function claimNetworkAlarmRecoverySends(
+  client: Client,
+  input: {
+    companyId: string
+    alarmId: string
+    employeeIds: readonly string[]
+    now?: string
+  }
+): Promise<string[]> {
+  const employeeIds = [
+    ...new Set(input.employeeIds.map((id) => id.trim()).filter(Boolean)),
+  ]
+  if (employeeIds.length === 0) return []
+
+  const now = input.now ?? new Date().toISOString()
+  const { data, error } = await client
+    .from("network_alarm_notifications")
+    .update({
+      recovery_send_outcome: "reserved",
+      recovery_error_code: null,
+      recovery_attempted_at: now,
+      recovery_sent_at: null,
+    })
+    .eq("company_id", input.companyId)
+    .eq("alarm_id", input.alarmId)
+    .in("employee_id", employeeIds)
+    .in("send_outcome", [...NETWORK_ALARM_NOTIFICATION_OUTCOMES])
+    .is("recovery_send_outcome", null)
+    .select("employee_id")
+  if (error) throw new Error(error.message)
+
+  const claimed = new Set<string>()
+  for (const row of data ?? []) {
+    const employeeId =
+      typeof row.employee_id === "string" ? row.employee_id.trim() : ""
+    if (employeeId) claimed.add(employeeId)
+  }
+  return [...claimed]
+}
+
+export async function persistNetworkAlarmRecoveryNotificationSends(
+  client: Client,
+  input: {
+    companyId: string
+    alarmId: string
+    results: readonly DeviceNotificationSendResult[]
+    mode: "dispatched" | "not_attempted"
+    now?: string
+  }
+): Promise<void> {
+  const now = input.now ?? new Date().toISOString()
+  const summaries = summarizeEmployeeNotificationOutcomes(input.results, {
+    mode: input.mode,
+    now,
+  })
+  if (summaries.length === 0) return
+
+  const employeeIds = summaries.map((summary) => summary.employeeId)
+  const { data: existingRows, error: existingError } = await client
+    .from("network_alarm_notifications")
+    .select("id, employee_id, recovery_send_outcome")
+    .eq("company_id", input.companyId)
+    .eq("alarm_id", input.alarmId)
+    .in("employee_id", employeeIds)
+  if (existingError) throw new Error(existingError.message)
+
+  const existingByEmployee = new Map<
+    string,
+    { id: string; recovery_send_outcome: string | null }
+  >(
+    (existingRows ?? []).map((row) => [
+      row.employee_id,
+      {
+        id: row.id,
+        recovery_send_outcome: recoveryOutcome(row.recovery_send_outcome),
+      },
+    ])
+  )
+
+  for (const summary of summaries) {
+    const existing = existingByEmployee.get(summary.employeeId)
+    if (!existing || existing.recovery_send_outcome !== "reserved") continue
+
+    const { error } = await client
+      .from("network_alarm_notifications")
+      .update({
+        recovery_send_outcome: summary.sendOutcome,
+        recovery_error_code: summary.errorCode,
+        recovery_attempted_at: summary.attemptedAt,
+        recovery_sent_at: summary.sentAt,
+      })
+      .eq("id", existing.id)
+      .eq("company_id", input.companyId)
+      .eq("alarm_id", input.alarmId)
+      .eq("recovery_send_outcome", "reserved")
+    if (error) throw new Error(error.message)
+  }
+}
+
 export async function markNetworkAlarmNotificationOpened(
   client: Client,
   input: {

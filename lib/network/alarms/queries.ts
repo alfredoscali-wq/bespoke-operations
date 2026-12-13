@@ -4,6 +4,7 @@ import {
   isActiveNetworkAlarmStatus,
   isNetworkAlarmSeverity,
   isNetworkAlarmStatus,
+  NETWORK_ALARM_AUTO_RESOLVE_NOTE,
   type NetworkAlarmDto,
   type NetworkAlarmRecord,
   type NetworkAlarmSeverity,
@@ -12,7 +13,10 @@ import {
 import type { NetworkAlarmAction } from "@/lib/network/alarms/evaluate"
 import { writeNetworkAlarmEvent } from "@/lib/network/alarms/events"
 import { networkAlarmMttaMs, networkAlarmMttrMs } from "@/lib/network/alarms/metrics"
-import { notifyNetworkAlarmOpened } from "@/lib/network/push/send-alarm"
+import {
+  notifyNetworkAlarmOpened,
+  notifyNetworkAlarmRecovered,
+} from "@/lib/network/push/send-alarm"
 import type { Database } from "@/lib/supabase/database.types"
 
 type Client = SupabaseClient<Database>
@@ -126,7 +130,17 @@ export async function applyNetworkAlarmActions(
   notifyOpened: (
     nextClient: Client,
     alarm: NetworkAlarmRecord
-  ) => Promise<unknown> = notifyNetworkAlarmOpened
+  ) => Promise<unknown> = notifyNetworkAlarmOpened,
+  notifyRecovered: (
+    nextClient: Client,
+    alarm: {
+      id: string
+      companyId: string
+      severity: string
+      title: string
+      message: string
+    }
+  ) => Promise<unknown> = notifyNetworkAlarmRecovered
 ): Promise<void> {
   for (const action of actions) {
     if (action.type === "open") {
@@ -184,11 +198,11 @@ export async function applyNetworkAlarmActions(
         .eq("id", action.alarmId)
         .is("deleted_at", null)
         .neq("status", "resolved")
-        .select("id, company_id")
+        .select("id, company_id, severity, title, message")
         .maybeSingle()
       if (error) throw new Error(error.message)
       if (resolved) {
-        await writeNetworkAlarmEvent(client, {
+        const resolvedEvent = await writeNetworkAlarmEvent(client, {
           companyId: resolved.company_id,
           alarmId: resolved.id,
           eventType: "resolved",
@@ -196,6 +210,25 @@ export async function applyNetworkAlarmActions(
           note: action.resolutionNote,
           createdAt: action.resolvedAt,
         })
+        if (
+          resolvedEvent &&
+          action.resolutionNote === NETWORK_ALARM_AUTO_RESOLVE_NOTE
+        ) {
+          try {
+            await notifyRecovered(client, {
+              id: resolved.id,
+              companyId: resolved.company_id,
+              severity: resolved.severity,
+              title: resolved.title,
+              message: resolved.message,
+            })
+          } catch {
+            console.error("[network-push] Failed to notify recovered alarm.", {
+              alarmId: resolved.id,
+              companyId: resolved.company_id,
+            })
+          }
+        }
       }
       continue
     }

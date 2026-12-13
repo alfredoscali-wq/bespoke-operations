@@ -1,7 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import type { ModuleVisibilityMap } from "@/lib/roles/app-modules"
-import type { NetworkAlarmPushCandidate } from "@/lib/network/push/recipients"
+import type {
+  NetworkAlarmPushCandidate,
+  NetworkAlarmPushRecipient,
+} from "@/lib/network/push/recipients"
 
 type TokenRow = {
   company_id: string
@@ -122,4 +125,47 @@ export async function fetchNetworkAlarmPushCandidates(
     employees,
     roles,
   })
+}
+
+export async function fetchEnabledPushTokensForEmployees(
+  client: SupabaseClient,
+  companyId: string,
+  employeeIds: readonly string[]
+): Promise<NetworkAlarmPushRecipient[]> {
+  const company = companyId.trim()
+  const ids = [...new Set(employeeIds.map((id) => id.trim()).filter(Boolean))]
+  if (!company || ids.length === 0) return []
+
+  const { data, error } = await client
+    .from("network_push_tokens")
+    .select("company_id, user_id, push_token, enabled, deleted_at")
+    .eq("company_id", company)
+    .eq("enabled", true)
+    .is("deleted_at", null)
+    .in("user_id", ids)
+
+  if (error) throw new Error(error.message)
+
+  const seenTokens = new Set<string>()
+  const recipients: NetworkAlarmPushRecipient[] = []
+  const rows = [...(data ?? [])].sort((left, right) => {
+    const byUser = String(left.user_id).localeCompare(String(right.user_id))
+    if (byUser !== 0) return byUser
+    return String(left.push_token).localeCompare(String(right.push_token))
+  })
+
+  for (const row of rows) {
+    const pushToken = String(row.push_token ?? "").trim()
+    if (!pushToken || seenTokens.has(pushToken)) continue
+    if (row.company_id !== company) continue
+    if (!row.enabled || row.deleted_at != null) continue
+    if (!ids.includes(row.user_id)) continue
+    seenTokens.add(pushToken)
+    recipients.push({
+      userId: row.user_id,
+      pushToken,
+    })
+  }
+
+  return recipients
 }

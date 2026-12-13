@@ -4396,6 +4396,10 @@ export type Database = {
           error_code: string | null
           id: string
           opened_at: string | null
+          recovery_attempted_at: string | null
+          recovery_error_code: string | null
+          recovery_send_outcome: string | null
+          recovery_sent_at: string | null
           send_outcome: string
           sent_at: string | null
           updated_at: string
@@ -4410,6 +4414,10 @@ export type Database = {
           error_code?: string | null
           id?: string
           opened_at?: string | null
+          recovery_attempted_at?: string | null
+          recovery_error_code?: string | null
+          recovery_send_outcome?: string | null
+          recovery_sent_at?: string | null
           send_outcome: string
           sent_at?: string | null
           updated_at?: string
@@ -4424,6 +4432,10 @@ export type Database = {
           error_code?: string | null
           id?: string
           opened_at?: string | null
+          recovery_attempted_at?: string | null
+          recovery_error_code?: string | null
+          recovery_send_outcome?: string | null
+          recovery_sent_at?: string | null
           send_outcome?: string
           sent_at?: string | null
           updated_at?: string
