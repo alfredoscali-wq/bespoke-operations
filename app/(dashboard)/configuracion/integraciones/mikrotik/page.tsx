@@ -1,5 +1,5 @@
-import { MikrotikIntegrationsConfigPage } from "@/components/configuracion/mikrotik-integrations-config-page"
+import { redirect } from "next/navigation"
 
 export default function MikrotikIntegrationsPage() {
-  return <MikrotikIntegrationsConfigPage />
+  redirect("/network/discovery")
 }

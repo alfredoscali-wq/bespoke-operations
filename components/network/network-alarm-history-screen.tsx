@@ -3,70 +3,12 @@
 import Link from "next/link"
 import { useMemo } from "react"
 
+import { NetworkAlarmEpisodeSummary } from "@/components/network/network-alarm-episode-summary"
 import { NetworkSubnav } from "@/components/network/network-subnav"
 import { Button } from "@/components/ui/button"
-import type { NetworkAlarmDto } from "@/lib/network/alarms/contract"
-import { networkAlarmMttrMs } from "@/lib/network/alarms/metrics"
-import {
-  formatNetworkHistoryDuration,
-  formatNetworkTimestamp,
-} from "@/lib/network/labels"
 import { useNetworkAlarmsQuery } from "@/lib/network/react-query/use-network-alarms-query"
 import { useNetworkDevicesQuery } from "@/lib/network/react-query/use-network-devices-query"
 import type { NetworkDevice } from "@/lib/network/types"
-import { cn } from "@/lib/utils"
-
-function deviceLabel(device: NetworkDevice | undefined, deviceId: string): string {
-  if (!device) return deviceId
-  return device.hostname?.trim() || device.managementIp?.trim() || deviceId
-}
-
-function severityLabel(severity: string): string {
-  if (severity === "critical") return "Crítica"
-  if (severity === "warning") return "Advertencia"
-  return "Alarma"
-}
-
-function ResolvedAlarmCard({
-  alarm,
-  device,
-}: {
-  alarm: NetworkAlarmDto
-  device: NetworkDevice | undefined
-}) {
-  const critical = alarm.severity === "critical"
-  const name = deviceLabel(device, alarm.deviceId)
-  const ip = device?.managementIp
-  const showIp = Boolean(ip) && ip !== name
-  const mttrMs = networkAlarmMttrMs(alarm)
-  const duration = formatNetworkHistoryDuration(
-    mttrMs == null ? null : Math.floor(mttrMs / 1000)
-  )
-
-  return (
-    <article className="rounded-lg border bg-card px-4 py-3 shadow-sm">
-      <div className="min-w-0 space-y-1">
-        <p className="text-[11px] font-medium uppercase tracking-wide">
-          <span className={cn(critical ? "text-red-700" : "text-amber-700")}>
-            {severityLabel(alarm.severity)}
-          </span>
-          <span className="ml-2 text-muted-foreground">Resuelta</span>
-        </p>
-        <h3 className="text-base font-semibold">{alarm.title}</h3>
-        <p className="text-sm font-medium">{name}</p>
-        {showIp ? <p className="text-xs text-muted-foreground">{ip}</p> : null}
-        <p className="text-sm text-muted-foreground">{alarm.message}</p>
-      </div>
-      <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-        <p>Creada: {formatNetworkTimestamp(alarm.createdAt)}</p>
-        {alarm.resolvedAt ? (
-          <p>Resuelta: {formatNetworkTimestamp(alarm.resolvedAt)}</p>
-        ) : null}
-        {duration !== "abierta" ? <p>Duración: {duration}</p> : null}
-      </div>
-    </article>
-  )
-}
 
 export function NetworkAlarmHistoryScreen() {
   const alarmsQuery = useNetworkAlarmsQuery()
@@ -109,7 +51,9 @@ export function NetworkAlarmHistoryScreen() {
           ← Volver a Alarmas
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Historial de alarmas</h1>
-        <p className="text-sm text-muted-foreground">Alarmas resueltas</p>
+        <p className="text-sm text-muted-foreground">
+          Cada registro incluye la caída y la recuperación del mismo episodio.
+        </p>
         <NetworkSubnav current="alarms" />
       </header>
 
@@ -137,11 +81,15 @@ export function NetworkAlarmHistoryScreen() {
       ) : (
         <div className="grid gap-3">
           {history.map((alarm) => (
-            <ResolvedAlarmCard
+            <article
               key={alarm.id}
-              alarm={alarm}
-              device={devicesById.get(alarm.deviceId)}
-            />
+              className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 shadow-sm"
+            >
+              <NetworkAlarmEpisodeSummary
+                alarm={alarm}
+                device={devicesById.get(alarm.deviceId)}
+              />
+            </article>
           ))}
         </div>
       )}

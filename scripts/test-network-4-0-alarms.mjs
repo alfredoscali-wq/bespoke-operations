@@ -9,6 +9,12 @@ import {
   resolveNetworkAlarm,
 } from "../lib/network/alarms/queries.ts"
 import { classifyNetworkAlarmRole, severityForNetworkAlarmRole } from "../lib/network/alarms/role.ts"
+import {
+  NETWORK_ALARM_EPISODE_DOWN_LABEL,
+  NETWORK_ALARM_EPISODE_RECOVERED_LABEL,
+  networkAlarmEpisodeDurationLabel,
+  networkAlarmEpisodeHeadline,
+} from "../lib/network/alarms/episode.ts"
 import { networkAlarmMttaMs, networkAlarmMttrMs } from "../lib/network/alarms/metrics.ts"
 import { MONITORING_DECRYPT_ERROR_CODE } from "../lib/network/monitoring/contract.ts"
 import {
@@ -736,10 +742,43 @@ test("Alarmas muestra activas y el historial vive en su pantalla", () => {
   assert.match(history, /Volver a Alarmas/)
   assert.match(history, /href="\/network\/alarms"/)
   assert.match(history, /status === "resolved"/)
-  assert.match(history, /alarm\.createdAt/)
-  assert.match(history, /alarm\.resolvedAt/)
-  assert.match(history, /alarm\.message/)
+  assert.match(history, /NetworkAlarmEpisodeSummary/)
   assert.doesNotMatch(history, /useNetworkAlarmMutations/)
   assert.doesNotMatch(history, /\/acknowledge/)
   assert.doesNotMatch(history, /\/resolve/)
+
+  const summary = read("components/network/network-alarm-episode-summary.tsx")
+  const episode = read("lib/network/alarms/episode.ts")
+  assert.match(screen, /NetworkAlarmEpisodeSummary/)
+  assert.match(episode, /Equipo sin conexión/)
+  assert.match(episode, /Equipo recuperado/)
+  assert.match(summary, /networkAlarmEpisodeHeadline/)
+  assert.match(summary, /Caída/)
+  assert.match(summary, /Recuperación/)
+  assert.match(summary, /Duración/)
+  assert.match(episode, /networkAlarmMttrMs/)
+  assert.doesNotMatch(episode, /evaluateNetworkAlarmTransition/)
+  assert.doesNotMatch(episode, /insertNetworkAlarm/)
+})
+
+test("caída y recuperación se presentan como un único episodio", () => {
+  const down = {
+    createdAt: "2026-12-13T17:32:00.000Z",
+    resolvedAt: null,
+    status: "open",
+  }
+  const recovered = {
+    createdAt: "2026-12-13T17:32:00.000Z",
+    resolvedAt: "2026-12-13T17:47:00.000Z",
+    status: "resolved",
+  }
+  assert.equal(networkAlarmEpisodeHeadline("open"), NETWORK_ALARM_EPISODE_DOWN_LABEL)
+  assert.equal(networkAlarmEpisodeHeadline("acknowledged"), NETWORK_ALARM_EPISODE_DOWN_LABEL)
+  assert.equal(
+    networkAlarmEpisodeHeadline("resolved"),
+    NETWORK_ALARM_EPISODE_RECOVERED_LABEL
+  )
+  assert.equal(networkAlarmEpisodeDurationLabel(down, Date.parse(down.createdAt) + 60_000), "1 min")
+  assert.equal(networkAlarmEpisodeDurationLabel(recovered), "15 min")
+  assert.equal(networkAlarmMttrMs(recovered), 15 * 60 * 1000)
 })

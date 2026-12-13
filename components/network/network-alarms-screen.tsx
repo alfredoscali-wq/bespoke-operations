@@ -4,6 +4,10 @@ import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { NetworkSubnav } from "@/components/network/network-subnav"
+import {
+  deviceLabelForAlarm,
+  NetworkAlarmEpisodeSummary,
+} from "@/components/network/network-alarm-episode-summary"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,10 +21,7 @@ import {
   isActiveNetworkAlarmStatus,
   type NetworkAlarmDto,
 } from "@/lib/network/alarms/contract"
-import {
-  formatNetworkHistoryDuration,
-  formatNetworkTimestamp,
-} from "@/lib/network/labels"
+import { formatNetworkTimestamp } from "@/lib/network/labels"
 import {
   useNetworkAlarmMutations,
   useNetworkAlarmQuery,
@@ -44,23 +45,11 @@ function sortActive(alarms: readonly NetworkAlarmDto[]): NetworkAlarmDto[] {
   })
 }
 
-function formatElapsed(value: string, nowMs: number): string {
-  const created = Date.parse(value)
-  if (!Number.isFinite(created)) return "—"
-  const seconds = Math.max(0, Math.floor((nowMs - created) / 1000))
-  return formatNetworkHistoryDuration(seconds)
-}
-
 function statusLabel(status: string): string {
   if (status === "open") return "Activa"
   if (status === "acknowledged") return "Reconocida"
   if (status === "resolved") return "Resuelta"
   return status
-}
-
-function deviceLabel(device: NetworkDevice | undefined, deviceId: string): string {
-  if (!device) return deviceId
-  return device.hostname?.trim() || device.managementIp?.trim() || deviceId
 }
 
 function Counter({
@@ -110,9 +99,6 @@ function AlarmCard({
   onResolve: () => void
 }) {
   const critical = alarm.severity === "critical"
-  const name = deviceLabel(device, alarm.deviceId)
-  const ip = device?.managementIp
-  const showIp = Boolean(ip) && ip !== name
 
   return (
     <article
@@ -125,26 +111,17 @@ function AlarmCard({
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <p className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-wide">
-            <span className={critical ? "text-red-700" : "text-amber-700"}>
-              {critical ? "Crítica" : "Advertencia"}
-            </span>
-            <span className="text-muted-foreground">{statusLabel(alarm.status)}</span>
-            {isNew ? (
-              <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                NUEVA
-              </span>
-            ) : null}
+        <NetworkAlarmEpisodeSummary alarm={alarm} device={device} nowMs={nowMs} />
+        <div className="text-right text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className={critical ? "text-red-700" : "text-amber-700"}>
+            {critical ? "Crítica" : "Advertencia"}
           </p>
-          <h3 className="text-base font-semibold">{alarm.title}</h3>
-          <p className="text-sm font-medium">{name}</p>
-          {showIp ? <p className="text-xs text-muted-foreground">{ip}</p> : null}
-          <p className="text-sm text-muted-foreground">{alarm.message}</p>
-        </div>
-        <div className="text-right text-xs text-muted-foreground">
-          <p>{formatNetworkTimestamp(alarm.createdAt)}</p>
-          <p className="mt-1 tabular-nums">{formatElapsed(alarm.createdAt, nowMs)}</p>
+          <p>{statusLabel(alarm.status)}</p>
+          {isNew ? (
+            <p className="mt-1 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+              NUEVA
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -370,13 +347,20 @@ export function NetworkAlarmsScreen() {
       <Dialog open={selectedId != null} onOpenChange={(open) => !open && setSelectedId(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{detail?.title ?? "Alarma"}</DialogTitle>
+            <DialogTitle>{detail ? "Episodio de alarma" : "Alarma"}</DialogTitle>
             <DialogDescription>
-              {detail ? deviceLabel(selectedDevice, detail.deviceId) : "Detalle de alarma"}
+              {detail
+                ? deviceLabelForAlarm(selectedDevice, detail.deviceId)
+                : "Detalle de alarma"}
             </DialogDescription>
           </DialogHeader>
           {detail ? (
-            <div className="space-y-2 text-sm">
+            <div className="space-y-3 text-sm">
+              <NetworkAlarmEpisodeSummary
+                alarm={detail}
+                device={selectedDevice}
+                nowMs={nowMs}
+              />
               <p>
                 <span className="text-muted-foreground">Severidad:</span>{" "}
                 {detail.severity === "critical" ? "Crítica" : "Advertencia"}
@@ -384,23 +368,9 @@ export function NetworkAlarmsScreen() {
               <p>
                 <span className="text-muted-foreground">Estado:</span> {statusLabel(detail.status)}
               </p>
-              {selectedDevice?.managementIp ? (
-                <p>
-                  <span className="text-muted-foreground">IP:</span> {selectedDevice.managementIp}
-                </p>
-              ) : null}
-              <p className="text-muted-foreground">{detail.message}</p>
-              <p className="text-xs text-muted-foreground">
-                Apertura: {formatNetworkTimestamp(detail.createdAt)}
-              </p>
               {detail.acknowledgedAt ? (
                 <p className="text-xs text-muted-foreground">
                   Reconocida: {formatNetworkTimestamp(detail.acknowledgedAt)}
-                </p>
-              ) : null}
-              {detail.resolvedAt ? (
-                <p className="text-xs text-muted-foreground">
-                  Resolución: {formatNetworkTimestamp(detail.resolvedAt)}
                 </p>
               ) : null}
             </div>

@@ -416,3 +416,17 @@ test("capa ISP no llama RouterOS desde UI", () => {
   assert.doesNotMatch(ui, /system.identity/)
   assert.doesNotMatch(ui, /password_encrypted/)
 })
+
+test("Configuración ya no ofrece la integración MikroTik duplicada", () => {
+  const hub = read("components/configuracion/configuration-hub-panel.tsx")
+  const page = read("app/(dashboard)/configuracion/integraciones/mikrotik/page.tsx")
+  const listRoute = read("app/api/integrations/mikrotik/route.ts")
+  const discovery = read("components/network/network-discovery-screen.tsx")
+  assert.doesNotMatch(hub, /\/configuracion\/integraciones\/mikrotik/)
+  assert.doesNotMatch(hub, /Routers MikroTik/)
+  assert.doesNotMatch(hub, /canAccessMikrotik/)
+  assert.match(page, /redirect\("\/network\/discovery"\)/)
+  assert.doesNotMatch(page, /MikrotikIntegrationsConfigPage/)
+  assert.match(listRoute, /listCompanyMikrotikIntegrations/)
+  assert.match(discovery, /Agregar destino/)
+})
