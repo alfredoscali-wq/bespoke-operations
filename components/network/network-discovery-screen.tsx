@@ -51,11 +51,13 @@ import {
   NETWORK_DISCOVERY_TRANSPORT_OPTIONS,
   NETWORK_JOB_STATUS_LABELS,
   NETWORK_JOB_STATUS_TONES,
+  NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS,
   formatNetworkLastSeen,
   isNetworkDiscoveryTransport,
   networkDiscoveryTransportPayload,
   type NetworkDiscoveryTransport,
 } from "@/lib/network/labels"
+import type { NetworkVendor } from "@/lib/network/constants"
 import type {
   NetworkAgent,
   NetworkDiscoveryJobView,
@@ -84,6 +86,8 @@ export function NetworkDiscoveryScreen() {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [transport, setTransport] = useState<NetworkDiscoveryTransport>("api")
+  const [vendor, setVendor] = useState<NetworkVendor>("mikrotik")
+  const [port, setPort] = useState("443")
   const [agentId, setAgentId] = useState("")
   const [siteId, setSiteId] = useState("none")
   const [selectedTargetId, setSelectedTargetId] = useState("")
@@ -201,7 +205,12 @@ export function NetworkDiscoveryScreen() {
   async function handleCreateTarget() {
     setSaving(true)
     try {
-      const { protocol, port } = networkDiscoveryTransportPayload(transport)
+      const transportPayload = networkDiscoveryTransportPayload(transport)
+      const parsedPort = Number(port)
+      const nextPort =
+        vendor === "ubiquiti" && Number.isInteger(parsedPort) && parsedPort > 0
+          ? parsedPort
+          : transportPayload.port
       const response = await fetch("/api/network/targets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -210,9 +219,9 @@ export function NetworkDiscoveryScreen() {
           host,
           username,
           password,
-          protocol,
-          port,
-          vendor: "mikrotik",
+          protocol: vendor === "ubiquiti" ? "https" : transportPayload.protocol,
+          port: nextPort,
+          vendor,
           agentId,
           siteId: siteId === "none" ? null : siteId,
         }),
@@ -229,6 +238,8 @@ export function NetworkDiscoveryScreen() {
       setUsername("")
       setPassword("")
       setTransport("api")
+      setVendor("mikrotik")
+      setPort("443")
       if (body.target?.id) {
         selectedTargetIdRef.current = body.target.id
       }
@@ -303,14 +314,14 @@ export function NetworkDiscoveryScreen() {
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">Discovery</h1>
           <p className="text-sm text-muted-foreground">
-            Destinos MikroTik autorizados. Discovery observa lo que el Core
-            ve; no convierte vecinos en infraestructura administrada.
+            Destinos MikroTik y Ubiquiti autorizados. Discovery observa lo que
+            el Core ve; no convierte vecinos en infraestructura administrada.
             La contraseña no se vuelve a mostrar.
           </p>
           <NetworkSubnav current="discovery" />
         </div>
         <Button onClick={() => setCreateOpen(true)} disabled={agents.length === 0}>
-          Configurar MikroTik
+          Agregar destino
         </Button>
       </div>
 
@@ -337,7 +348,7 @@ export function NetworkDiscoveryScreen() {
             <p className="text-sm font-medium">Destino</p>
             {targets.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Configurá un MikroTik alcanzable desde un Agent.
+                Configurá un MikroTik o Ubiquiti alcanzable desde un Agent.
               </p>
             ) : (
               <Select
@@ -558,13 +569,35 @@ export function NetworkDiscoveryScreen() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>MikroTik alcanzable desde un Agent</DialogTitle>
+            <DialogTitle>Equipo alcanzable desde un Agent</DialogTitle>
             <DialogDescription>
               La contraseña se cifra en el servidor. Nunca se muestra de nuevo
               ni viaja en el payload persistido del job.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <Select
+              value={vendor}
+              onValueChange={(value) => {
+                if (value === "ubiquiti" || value === "mikrotik") {
+                  setVendor(value)
+                  if (value === "ubiquiti") {
+                    setTransport("https-443")
+                    setPort("443")
+                  } else {
+                    setTransport("api")
+                  }
+                }
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Fabricante" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mikrotik">MikroTik</SelectItem>
+                <SelectItem value="ubiquiti">Ubiquiti</SelectItem>
+              </SelectContent>
+            </Select>
             <Input
               placeholder="Nombre"
               value={name}
@@ -613,23 +646,46 @@ export function NetworkDiscoveryScreen() {
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={transport}
-              onValueChange={(value) => {
-                if (isNetworkDiscoveryTransport(value)) setTransport(value)
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {NETWORK_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {vendor === "ubiquiti" ? (
+              <>
+                <Select value="https-443" disabled>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  placeholder="Puerto HTTPS"
+                  inputMode="numeric"
+                  value={port}
+                  onChange={(event) => setPort(event.target.value)}
+                />
+              </>
+            ) : (
+              <Select
+                value={transport}
+                onValueChange={(value) => {
+                  if (isNetworkDiscoveryTransport(value)) setTransport(value)
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {NETWORK_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>

@@ -112,21 +112,38 @@ export const NETWORK_DISCOVERY_TRANSPORT_OPTIONS = [
   },
 ] as const
 
+export const NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS = [
+  {
+    value: "https-443",
+    label: "HTTPS (443)",
+    protocol: "https" as const satisfies NetworkTargetProtocol,
+    port: 443,
+  },
+] as const
+
 export type NetworkDiscoveryTransport =
-  (typeof NETWORK_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
+  | (typeof NETWORK_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
+  | (typeof NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS)[number]["value"]
 
 export function isNetworkDiscoveryTransport(
   value: string
 ): value is NetworkDiscoveryTransport {
-  return NETWORK_DISCOVERY_TRANSPORT_OPTIONS.some((option) => option.value === value)
+  return (
+    NETWORK_DISCOVERY_TRANSPORT_OPTIONS.some((option) => option.value === value) ||
+    NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.some(
+      (option) => option.value === value
+    )
+  )
 }
 
 export function networkDiscoveryTransportPayload(
   transport: NetworkDiscoveryTransport
 ): { protocol: NetworkTargetProtocol; port: number } {
-  const option = NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find(
-    (item) => item.value === transport
-  )
+  const option =
+    NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find((item) => item.value === transport) ??
+    NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.value === transport
+    )
   return option
     ? { protocol: option.protocol, port: option.port }
     : { protocol: "api", port: 8728 }
@@ -136,10 +153,15 @@ export function networkDiscoveryTransportFromPayload(
   protocol: NetworkTargetProtocol,
   port: number
 ): NetworkDiscoveryTransport {
-  const option = NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find(
-    (item) => item.protocol === protocol && item.port === port
-  )
+  const option =
+    NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
+    ) ??
+    NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
+    )
   if (option) return option.value
+  if (protocol === "https") return "https-443"
   return protocol === "rest" ? "rest" : "api"
 }
 
@@ -147,9 +169,13 @@ export function networkDiscoveryTransportLabel(
   protocol: NetworkTargetProtocol,
   port: number
 ): string {
-  const option = NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find(
-    (item) => item.protocol === protocol && item.port === port
-  )
+  const option =
+    NETWORK_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
+    ) ??
+    NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.find(
+      (item) => item.protocol === protocol && item.port === port
+    )
   return option?.label ?? `${protocol.toUpperCase()} (${port})`
 }
 

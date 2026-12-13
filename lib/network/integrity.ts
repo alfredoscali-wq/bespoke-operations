@@ -97,7 +97,19 @@ export function isNetworkTargetProtocol(
 }
 
 export function defaultNetworkTargetPort(protocol: NetworkTargetProtocol): number {
-  return protocol === "rest" ? 443 : 8728
+  if (protocol === "rest" || protocol === "https") return 443
+  return 8728
+}
+
+export function isImplementedNetworkVendor(value: unknown): value is NetworkVendor {
+  return value === "mikrotik" || value === "ubiquiti"
+}
+
+export function protocolsForNetworkVendor(
+  vendor: NetworkVendor
+): readonly NetworkTargetProtocol[] {
+  if (vendor === "ubiquiti") return ["https"]
+  return ["api", "rest"]
 }
 
 export function validateNetworkAgentDraft(input: {
@@ -145,17 +157,26 @@ function parseNetworkDiscoveryTargetFields(input: {
   if (!isNetworkVendor(input.vendor)) {
     return { ok: false, message: "El vendor no es válido." }
   }
-  if (input.vendor !== "mikrotik") {
+  if (!isImplementedNetworkVendor(input.vendor)) {
     return {
       ok: false,
-      message: "Sprint 1 solo admite destinos MikroTik.",
+      message: `El conector ${input.vendor} todavía no está implementado.`,
     }
   }
   if (!host) {
     return { ok: false, message: "El host/IP de gestión es obligatorio." }
   }
   if (!isNetworkTargetProtocol(input.protocol)) {
-    return { ok: false, message: "El protocolo debe ser api o rest." }
+    return { ok: false, message: "El protocolo de destino no es válido." }
+  }
+  if (!protocolsForNetworkVendor(input.vendor).includes(input.protocol)) {
+    return {
+      ok: false,
+      message:
+        input.vendor === "ubiquiti"
+          ? "Ubiquiti admite HTTPS como protocolo de gestión."
+          : "El protocolo debe ser api o rest.",
+    }
   }
   if (!username) {
     return { ok: false, message: "El usuario del equipo es obligatorio." }

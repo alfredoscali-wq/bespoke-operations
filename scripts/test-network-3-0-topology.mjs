@@ -1619,7 +1619,7 @@ test("1.2 M: no inventa PowerBox → AP sin evidencia saliente", () => {
   )
 })
 
-test("1.2 N/O: Topology no está acoplada a MikroTik y Ubiquiti puede agregarse después", () => {
+test("1.2 N/O: Topology no está acoplada a MikroTik y Ubiquiti usa el mismo árbol", () => {
   const screen = read("components/network/network-topology-screen.tsx")
   const dialog = read("components/network/network-topology-manage-dialog.tsx")
   assert.doesNotMatch(screen, /connectRouterOsApi|createMikrotikConnector/)
@@ -1627,8 +1627,8 @@ test("1.2 N/O: Topology no está acoplada a MikroTik y Ubiquiti puede agregarse 
   assert.match(dialog, /resolveNetworkManagementVendor/)
   assert.match(dialog, /getNetworkManagementProfile/)
   const ubiquiti = getNetworkManagementProfile("ubiquiti")
-  assert.equal(ubiquiti.implemented, false)
-  assert.equal(ubiquiti.accessOptions.length, 0)
+  assert.equal(ubiquiti.implemented, true)
+  assert.equal(ubiquiti.accessOptions[0].protocol, "https")
   const connector = read("lib/network/management/connector.ts")
   assert.match(connector, /NetworkManagementConnector/)
   assert.match(connector, /todavía no está implementado/)
@@ -1638,7 +1638,7 @@ test("1.2 N/O: Topology no está acoplada a MikroTik y Ubiquiti puede agregarse 
   )
   assert.match(
     read("network-agent/src/connectors/registry.ts"),
-    /ubiquiti/
+    /createUbiquitiConnector/
   )
 })
 

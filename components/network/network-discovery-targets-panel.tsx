@@ -32,6 +32,7 @@ import {
 import { NETWORK_DISCOVERY_JOB_POLL_MS } from "@/lib/network/discovery/job-poll"
 import {
   NETWORK_DISCOVERY_TRANSPORT_OPTIONS,
+  NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS,
   formatNetworkTimestamp,
   isNetworkDiscoveryTransport,
   networkDiscoveryTransportFromPayload,
@@ -39,6 +40,8 @@ import {
   networkDiscoveryTransportPayload,
   type NetworkDiscoveryTransport,
 } from "@/lib/network/labels"
+import { networkManagementVendorLabel } from "@/lib/network/management/vendor"
+import type { NetworkVendor } from "@/lib/network/constants"
 import {
   NETWORK_TARGET_CONNECTION_OK_MESSAGE,
   NETWORK_TARGET_CONNECTION_STATUS_LABELS,
@@ -83,6 +86,8 @@ export function NetworkDiscoveryTargetsPanel({
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [transport, setTransport] = useState<NetworkDiscoveryTransport>("api")
+  const [vendor, setVendor] = useState<NetworkVendor>("mikrotik")
+  const [port, setPort] = useState("443")
   const [agentId, setAgentId] = useState("")
   const [siteId, setSiteId] = useState("none")
 
@@ -104,6 +109,8 @@ export function NetworkDiscoveryTargetsPanel({
       setTransport(
         networkDiscoveryTransportFromPayload(target.protocol, target.port)
       )
+      setVendor(target.vendor === "ubiquiti" ? "ubiquiti" : "mikrotik")
+      setPort(String(target.port))
       setAgentId(target.agentId)
       setSiteId(target.siteId ?? "none")
     }
@@ -115,7 +122,12 @@ export function NetworkDiscoveryTargetsPanel({
     setSaving(true)
     setError(null)
     try {
-      const { protocol, port } = networkDiscoveryTransportPayload(transport)
+      const transportPayload = networkDiscoveryTransportPayload(transport)
+      const parsedPort = Number(port)
+      const nextPort =
+        vendor === "ubiquiti" && Number.isInteger(parsedPort) && parsedPort > 0
+          ? parsedPort
+          : transportPayload.port
       const response = await fetch(`/api/network/targets/${active.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -124,9 +136,9 @@ export function NetworkDiscoveryTargetsPanel({
           host,
           username,
           password,
-          protocol,
-          port,
-          vendor: "mikrotik",
+          protocol: vendor === "ubiquiti" ? "https" : transportPayload.protocol,
+          port: nextPort,
+          vendor,
           agentId,
           siteId: siteId === "none" ? null : siteId,
         }),
@@ -234,7 +246,7 @@ export function NetworkDiscoveryTargetsPanel({
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <h2 className="text-lg font-medium">Destinos MikroTik autorizados</h2>
+        <h2 className="text-lg font-medium">Destinos autorizados</h2>
         <p className="text-sm text-muted-foreground">
           Destinos configurados para Discovery. La contraseña nunca se muestra.
         </p>
@@ -247,6 +259,7 @@ export function NetworkDiscoveryTargetsPanel({
         <TableHeader>
           <TableRow>
             <TableHead>Nombre</TableHead>
+            <TableHead>Fabricante</TableHead>
             <TableHead>Host/IP</TableHead>
             <TableHead>Puerto</TableHead>
             <TableHead>Protocolo</TableHead>
@@ -260,8 +273,8 @@ export function NetworkDiscoveryTargetsPanel({
         <TableBody>
           {targets.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={9} className="text-muted-foreground">
-                Todavía no hay destinos MikroTik autorizados.
+              <TableCell colSpan={10} className="text-muted-foreground">
+                Todavía no hay destinos autorizados.
               </TableCell>
             </TableRow>
           ) : (
@@ -287,6 +300,9 @@ export function NetworkDiscoveryTargetsPanel({
                   className={selected ? "bg-muted/40" : undefined}
                 >
                   <TableCell className="font-medium">{target.name}</TableCell>
+                  <TableCell>
+                    {networkManagementVendorLabel(target.vendor)}
+                  </TableCell>
                   <TableCell>{target.host}</TableCell>
                   <TableCell>{target.port}</TableCell>
                   <TableCell>
@@ -359,7 +375,7 @@ export function NetworkDiscoveryTargetsPanel({
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Destino MikroTik</DialogTitle>
+            <DialogTitle>Destino de Discovery</DialogTitle>
             <DialogDescription>
               Datos del destino autorizado. La contraseña no se muestra.
             </DialogDescription>
@@ -381,7 +397,7 @@ export function NetworkDiscoveryTargetsPanel({
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Editar destino MikroTik</DialogTitle>
+            <DialogTitle>Editar destino</DialogTitle>
             <DialogDescription>
               Dejá la contraseña vacía para conservar la actual. Nunca se
               vuelve a mostrar.
@@ -391,6 +407,28 @@ export function NetworkDiscoveryTargetsPanel({
             <EntityActionFeedback message={error} variant="error" />
           ) : null}
           <div className="space-y-3">
+            <Select
+              value={vendor}
+              onValueChange={(value) => {
+                if (value === "ubiquiti" || value === "mikrotik") {
+                  setVendor(value)
+                  if (value === "ubiquiti") {
+                    setTransport("https-443")
+                    setPort("443")
+                  } else {
+                    setTransport("api")
+                  }
+                }
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Fabricante" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mikrotik">MikroTik</SelectItem>
+                <SelectItem value="ubiquiti">Ubiquiti</SelectItem>
+              </SelectContent>
+            </Select>
             <Input
               placeholder="Nombre"
               value={name}
@@ -439,23 +477,46 @@ export function NetworkDiscoveryTargetsPanel({
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={transport}
-              onValueChange={(value) => {
-                if (isNetworkDiscoveryTransport(value)) setTransport(value)
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {NETWORK_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {vendor === "ubiquiti" ? (
+              <>
+                <Select value="https-443" disabled>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NETWORK_UBIQUITI_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  placeholder="Puerto HTTPS"
+                  inputMode="numeric"
+                  value={port}
+                  onChange={(event) => setPort(event.target.value)}
+                />
+              </>
+            ) : (
+              <Select
+                value={transport}
+                onValueChange={(value) => {
+                  if (isNetworkDiscoveryTransport(value)) setTransport(value)
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {NETWORK_DISCOVERY_TRANSPORT_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>
@@ -517,6 +578,10 @@ function TargetReadOnlyDetails({ target }: { target: NetworkDiscoveryTarget }) {
   return (
     <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">
       <Detail label="Nombre" value={target.name} />
+      <Detail
+        label="Fabricante"
+        value={networkManagementVendorLabel(target.vendor)}
+      />
       <Detail label="Host/IP" value={target.host} />
       <Detail label="Puerto" value={String(target.port)} />
       <Detail

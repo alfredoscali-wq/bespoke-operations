@@ -50,6 +50,21 @@ export function mikrotikManagementProfile(): NetworkManagementProfile {
   }
 }
 
+export function ubiquitiManagementProfile(): NetworkManagementProfile {
+  return {
+    vendor: "ubiquiti",
+    implemented: true,
+    accessOptions: [
+      {
+        id: "https-443",
+        label: "HTTPS airOS / airFiber",
+        protocol: "https",
+        port: 443,
+      },
+    ],
+  }
+}
+
 export function unimplementedManagementProfile(
   vendor: NetworkVendor
 ): NetworkManagementProfile {
@@ -65,6 +80,7 @@ export function getNetworkManagementProfile(
 ): NetworkManagementProfile | null {
   if (!vendor) return null
   if (vendor === "mikrotik") return mikrotikManagementProfile()
+  if (vendor === "ubiquiti") return ubiquitiManagementProfile()
   return unimplementedManagementProfile(vendor)
 }
 

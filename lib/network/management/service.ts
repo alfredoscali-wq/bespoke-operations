@@ -226,7 +226,10 @@ export async function administerObservedNetworkDevice(
   const access = selectManagementAccessOption(
     connector.profile,
     parsed.draft.protocol,
-    parsed.draft.port ?? (parsed.draft.protocol === "rest" ? 443 : 8728)
+    parsed.draft.port ??
+      (parsed.draft.protocol === "https" || parsed.draft.protocol === "rest"
+        ? 443
+        : 8728)
   )
   if (!access) {
     return {

@@ -109,7 +109,7 @@ test("el tenant autenticado ignora company_id del resultado de discovery", () =>
   )
 })
 
-test("destino MikroTik exige credencial y no acepta otros vendors todavía", () => {
+test("destino MikroTik exige credencial y Ubiquiti usa HTTPS", () => {
   const missingPassword = validateNetworkDiscoveryTargetDraft({
     agentId: "agent-1",
     name: "POP core",
@@ -121,7 +121,7 @@ test("destino MikroTik exige credencial y no acepta otros vendors todavía", () 
   })
   assert.equal(missingPassword.ok, false)
 
-  const otherVendor = validateNetworkDiscoveryTargetDraft({
+  const otherVendorApi = validateNetworkDiscoveryTargetDraft({
     agentId: "agent-1",
     name: "AP",
     vendor: "ubiquiti",
@@ -130,7 +130,18 @@ test("destino MikroTik exige credencial y no acepta otros vendors todavía", () 
     username: "admin",
     password: "secret",
   })
-  assert.equal(otherVendor.ok, false)
+  assert.equal(otherVendorApi.ok, false)
+
+  const ubiquitiHttps = validateNetworkDiscoveryTargetDraft({
+    agentId: "agent-1",
+    name: "AP",
+    vendor: "ubiquiti",
+    host: "10.0.0.2",
+    protocol: "https",
+    username: "admin",
+    password: "secret",
+  })
+  assert.equal(ubiquitiHttps.ok, true)
 
   const ok = validateNetworkDiscoveryTargetDraft({
     agentId: "agent-1",
@@ -609,7 +620,7 @@ test("identity y neighbor print usan el mismo decoder del codec", () => {
 
 test("registry deja conectores futuros sin cambiar el runner", () => {
   assert.throws(
-    () => getNetworkConnector({ vendor: "ubiquiti", targetId: "t", siteId: null }),
+    () => getNetworkConnector({ vendor: "zte", targetId: "t", siteId: null }),
     ConnectorError
   )
   const mikrotik = getNetworkConnector({
@@ -618,6 +629,12 @@ test("registry deja conectores futuros sin cambiar el runner", () => {
     siteId: null,
   })
   assert.equal(mikrotik.vendor, "mikrotik")
+  const ubiquiti = getNetworkConnector({
+    vendor: "ubiquiti",
+    targetId: "t",
+    siteId: null,
+  })
+  assert.equal(ubiquiti.vendor, "ubiquiti")
 })
 
 test("Activity y Audit reutilizan engines existentes", () => {

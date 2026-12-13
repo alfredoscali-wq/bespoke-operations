@@ -419,6 +419,9 @@ export async function submitNetworkDiscoveryJobResult(input: {
         ? null
         : "El discovery falló."
 
+  const jobPayload = (job.payload ?? {}) as Record<string, unknown>
+  const jobVendor = isNetworkVendor(jobPayload.vendor) ? jobPayload.vendor : "mikrotik"
+
   if (!ok) {
     const failed = await completeNetworkAgentJob(admin, {
       companyId,
@@ -426,7 +429,7 @@ export async function submitNetworkDiscoveryJobResult(input: {
       jobId: input.jobId,
       status: "failed",
       result: compactDiscoveryResult({
-        vendor: "mikrotik",
+        vendor: jobVendor,
         targetId:
           typeof record.targetId === "string" ? record.targetId : "unknown",
         deviceCount: 0,
@@ -601,7 +604,7 @@ export async function submitNetworkMonitoringJobResult(input: {
       jobId: input.jobId,
       status: "failed",
       result: compactMonitoringResult({
-        vendor: "mikrotik",
+        vendor: isNetworkVendor(payload.vendor) ? payload.vendor : "mikrotik",
         deviceId,
         targetId: expectedTargetId || "unknown",
         host,
