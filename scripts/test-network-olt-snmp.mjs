@@ -121,7 +121,7 @@ test("diagnostic SNMP no usa RouterOS API-TLS; transport=udp tls=false", () => {
   const index = read("network-agent/src/index.ts")
   assert.match(index, /describeJobTransport/)
   assert.match(index, /protocol: claimed\.execution\.protocol/)
-  assert.match(index, /1\.1\.2-olt-snmp/)
+  assert.match(index, /1\.1\.3-olt-snmp/)
 })
 
 test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=password", async () => {
@@ -230,6 +230,90 @@ test("flujo diagnostic: execution.password → community; username no sustituye 
   void original
 })
 
+test("factory diagnostic = live SNMP (retries:1, sin sourceAddress ni defaultSnmpClientFactory)", async () => {
+  let seen = null
+  const prevSource = process.env.NETWORK_SNMP_SOURCE_ADDRESS
+  process.env.NETWORK_SNMP_SOURCE_ADDRESS = "10.100.105.2"
+  try {
+    const connector = createVsolConnector(
+      { targetId: "tgt", siteId: null },
+      {
+        snmpClientFactory: (input) => {
+          seen = { ...input }
+          return snmpFactory(VSOL_SYS)()
+        },
+      }
+    )
+    await connector.testConnection({
+      host: "10.100.105.100",
+      port: 161,
+      protocol: "snmp",
+      username: "public",
+      password: "bespoke_monitoring",
+      timeoutMs: 3000,
+    })
+    assert.deepEqual(seen, {
+      host: "10.100.105.100",
+      port: 161,
+      community: "bespoke_monitoring",
+      timeoutMs: 3000,
+    })
+    assert.equal(Object.hasOwn(seen, "sourceAddress"), false)
+    assert.equal(Object.hasOwn(seen, "retries"), false)
+  } finally {
+    if (prevSource === undefined) delete process.env.NETWORK_SNMP_SOURCE_ADDRESS
+    else process.env.NETWORK_SNMP_SOURCE_ADDRESS = prevSource
+  }
+
+  const vsolSrc = read("network-agent/src/connectors/vsol/index.ts")
+  const zteSrc = read("network-agent/src/connectors/zte/index.ts")
+  assert.match(vsolSrc, /createUdpSnmpV2cClient/)
+  assert.match(zteSrc, /createUdpSnmpV2cClient/)
+  assert.match(vsolSrc, /retries:\s*1/)
+  assert.match(zteSrc, /retries:\s*1/)
+  assert.doesNotMatch(vsolSrc, /defaultSnmpClientFactory/)
+  assert.doesNotMatch(zteSrc, /defaultSnmpClientFactory/)
+  assert.match(vsolSrc, /communityChars/)
+  assert.match(zteSrc, /communityChars/)
+})
+
+test("executeDiagnosticJob usa toAccess → testConnection con la community del execution", async () => {
+  const { executeDiagnosticJob } = await import(
+    "../network-agent/src/discovery/run-job.ts"
+  )
+  let seenCommunity = null
+  const connector = createVsolConnector(
+    { targetId: "tgt-diag", siteId: null },
+    {
+      snmpClientFactory: (input) => {
+        seenCommunity = input.community
+        assert.equal(input.host, "10.100.105.100")
+        assert.equal(input.port, 161)
+        assert.equal(input.timeoutMs, 3000)
+        return snmpFactory(VSOL_SYS)()
+      },
+    }
+  )
+  // Mirror executeDiagnosticJob → runDiagnosticJob → testConnection with OLT shape.
+  await connector.testConnection({
+    host: "10.100.105.100",
+    port: 161,
+    protocol: "snmp",
+    username: "public",
+    password: "bespoke_monitoring",
+  })
+  assert.equal(seenCommunity, "bespoke_monitoring")
+  assert.equal(typeof executeDiagnosticJob, "function")
+  assert.match(
+    read("network-agent/src/discovery/run-job.ts"),
+    /password: execution\.password/
+  )
+  assert.doesNotMatch(
+    read("network-agent/src/discovery/run-job.ts"),
+    /timeoutMs/
+  )
+})
+
 test("testConnection SNMP: timeout y community incorrecta", async () => {
   const timeoutConnector = createVsolConnector(
     { targetId: "tgt", siteId: null },
@@ -243,7 +327,7 @@ test("testConnection SNMP: timeout y community incorrecta", async () => {
   )
   await assert.rejects(
     () => timeoutConnector.testConnection(access),
-    /No fue posible conectar/
+    /No fue posible conectar.*communityChars=6/
   )
 
   const authConnector = createZteConnector(

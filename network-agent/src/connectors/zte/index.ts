@@ -1,7 +1,7 @@
 import type { DiscoverySnapshot } from "@/lib/network/discovery/contract"
 import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
 import { snmpValueAsString } from "../snmp/ber"
-import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
+import { createUdpSnmpV2cClient, type SnmpClientFactory } from "../snmp/client"
 import { resolveSnmpCommunity } from "../snmp/community"
 import { SNMP_SYS_DESCR } from "../snmp/oids"
 import type { ConnectorAccess, NetworkConnector } from "../types"
@@ -15,6 +15,16 @@ import { mapZteFactsToSnapshot } from "./map-discovery"
 import { mapZteFactsToMonitoring } from "./map-monitoring"
 
 const DEFAULT_TIMEOUT_MS = 3_000
+
+/** Same live-parity factory as V-SOL (retries:1, no env sourceAddress). */
+const liveParitySnmpClientFactory: SnmpClientFactory = (input) =>
+  createUdpSnmpV2cClient({
+    host: input.host,
+    port: input.port,
+    community: input.community,
+    timeoutMs: input.timeoutMs,
+    retries: 1,
+  })
 
 function emptyFacts(): Awaited<ReturnType<typeof collectZteFacts>> {
   return {
@@ -42,7 +52,7 @@ export function createZteConnector(
   },
   deps: { snmpClientFactory?: SnmpClientFactory } = {}
 ): NetworkConnector {
-  const factory = deps.snmpClientFactory ?? defaultSnmpClientFactory
+  const factory = deps.snmpClientFactory ?? liveParitySnmpClientFactory
 
   function assertSnmpAccess(access: ConnectorAccess) {
     if (access.protocol !== "snmp") {
@@ -76,7 +86,20 @@ export function createZteConnector(
           )
         }
       } catch (error) {
-        throw mapZteTransportError(error, access.host, access.port)
+        const mapped = mapZteTransportError(error, access.host, access.port)
+        if (mapped.kind === "connectivity") {
+          let communityChars = 0
+          try {
+            communityChars = resolveSnmpCommunity(access).length
+          } catch {
+            communityChars = 0
+          }
+          throw new ZteConnectorError(
+            `${mapped.message} (snmp communityChars=${communityChars})`,
+            "connectivity"
+          )
+        }
+        throw mapped
       }
     },
     async discover(access: ConnectorAccess): Promise<DiscoverySnapshot> {

@@ -1,7 +1,7 @@
 import type { DiscoverySnapshot } from "@/lib/network/discovery/contract"
 import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
 import { snmpValueAsString } from "../snmp/ber"
-import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
+import { createUdpSnmpV2cClient, type SnmpClientFactory } from "../snmp/client"
 import { resolveSnmpCommunity } from "../snmp/community"
 import { SNMP_SYS_DESCR } from "../snmp/oids"
 import type { ConnectorAccess, NetworkConnector } from "../types"
@@ -15,6 +15,21 @@ import { mapVsolFactsToSnapshot } from "./map-discovery"
 import { mapVsolFactsToMonitoring } from "./map-monitoring"
 
 const DEFAULT_TIMEOUT_MS = 3_000
+
+/**
+ * Same construction as the live SNMP client IT:
+ * createUdpSnmpV2cClient({ host, port, community, timeoutMs, retries: 1 })
+ * — no NETWORK_SNMP_SOURCE_ADDRESS injection (that path diverged from the
+ * working probe and is opt-in only via an explicit factory override).
+ */
+const liveParitySnmpClientFactory: SnmpClientFactory = (input) =>
+  createUdpSnmpV2cClient({
+    host: input.host,
+    port: input.port,
+    community: input.community,
+    timeoutMs: input.timeoutMs,
+    retries: 1,
+  })
 
 function emptyFacts(): Awaited<ReturnType<typeof collectVsolFacts>> {
   return {
@@ -42,7 +57,7 @@ export function createVsolConnector(
   },
   deps: { snmpClientFactory?: SnmpClientFactory } = {}
 ): NetworkConnector {
-  const factory = deps.snmpClientFactory ?? defaultSnmpClientFactory
+  const factory = deps.snmpClientFactory ?? liveParitySnmpClientFactory
 
   function assertSnmpAccess(access: ConnectorAccess) {
     if (access.protocol !== "snmp") {
@@ -78,7 +93,20 @@ export function createVsolConnector(
           )
         }
       } catch (error) {
-        throw mapVsolTransportError(error, access.host, access.port)
+        const mapped = mapVsolTransportError(error, access.host, access.port)
+        if (mapped.kind === "connectivity") {
+          let communityChars = 0
+          try {
+            communityChars = resolveSnmpCommunity(access).length
+          } catch {
+            communityChars = 0
+          }
+          throw new VsolConnectorError(
+            `${mapped.message} (snmp communityChars=${communityChars})`,
+            "connectivity"
+          )
+        }
+        throw mapped
       }
     },
     async discover(access: ConnectorAccess): Promise<DiscoverySnapshot> {

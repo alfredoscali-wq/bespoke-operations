@@ -142,3 +142,25 @@ test(
     assert.ok(value.length > 0)
   }
 )
+
+test(
+  "live diagnostic job V-SOL (executeDiagnosticJob con config OLT; sin loguear community)",
+  { skip: !LIVE_HOST || !LIVE_COMMUNITY },
+  async () => {
+    const { executeDiagnosticJob } = await import(
+      "../network-agent/src/discovery/run-job.ts"
+    )
+    await executeDiagnosticJob({
+      targetId: "it-olt-vsol",
+      siteId: null,
+      execution: {
+        vendor: "vsol",
+        host: LIVE_HOST,
+        port: 161,
+        protocol: "snmp",
+        username: "public",
+        password: LIVE_COMMUNITY,
+      },
+    })
+  }
+)
