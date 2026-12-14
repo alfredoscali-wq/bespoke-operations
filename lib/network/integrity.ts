@@ -228,9 +228,16 @@ export function validateNetworkDiscoveryTargetDraft(input: {
 }): { ok: true; draft: NetworkDiscoveryTargetDraft } | { ok: false; message: string } {
   const parsed = parseNetworkDiscoveryTargetFields(input)
   if (!parsed.ok) return parsed
-  const password = typeof input.password === "string" ? input.password : ""
-  if (!password.trim()) {
-    return { ok: false, message: "La contraseña del equipo es obligatoria." }
+  const password =
+    typeof input.password === "string" ? input.password.trim() : ""
+  if (!password) {
+    return {
+      ok: false,
+      message:
+        parsed.fields.protocol === "snmp"
+          ? "La community SNMP es obligatoria."
+          : "La contraseña del equipo es obligatoria.",
+    }
   }
   return {
     ok: true,
@@ -258,8 +265,16 @@ export function validateNetworkDiscoveryTargetUpdate(input: {
   if (!parsed.ok) return parsed
   const nextPassword =
     typeof input.password === "string" && input.password.trim()
-      ? input.password
+      ? input.password.trim()
       : undefined
+  // SNMP community must be re-entered on edit so a wrong secret cannot linger
+  // when the UI field is left empty ("optional" keep-previous).
+  if (parsed.fields.protocol === "snmp" && !nextPassword) {
+    return {
+      ok: false,
+      message: "La community SNMP es obligatoria al editar el destino.",
+    }
+  }
   return {
     ok: true,
     draft: nextPassword

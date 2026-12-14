@@ -79,7 +79,7 @@ export async function insertNetworkDiscoveryTarget(
   companyId: string,
   draft: NetworkDiscoveryTargetDraft
 ): Promise<NetworkDiscoveryTarget> {
-  const secret = encryptNetworkDeviceSecret(draft.password)
+  const secret = encryptNetworkDeviceSecret(draft.password.trim())
   const { data, error } = await client
     .from("network_discovery_targets")
     .insert({
@@ -165,10 +165,11 @@ export async function updateNetworkDiscoveryTarget(
       protocol: draft.protocol,
       username: draft.username,
     }
-  const nextSecret =
-    typeof draft.password === "string" && draft.password.trim()
-      ? encryptNetworkDeviceSecret(draft.password)
-      : null
+  const nextSecretPlain =
+    typeof draft.password === "string" ? draft.password.trim() : ""
+  const nextSecret = nextSecretPlain
+    ? encryptNetworkDeviceSecret(nextSecretPlain)
+    : null
   if (nextSecret) {
     patch.secret_ciphertext = nextSecret.ciphertext
     patch.secret_iv = nextSecret.iv

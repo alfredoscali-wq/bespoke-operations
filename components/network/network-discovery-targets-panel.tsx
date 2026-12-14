@@ -476,7 +476,7 @@ export function NetworkDiscoveryTargetsPanel({
             <Input
               placeholder={
                 vendor === "vsol" || vendor === "zte"
-                  ? "Nueva community SNMP (opcional)"
+                  ? "Community SNMP (obligatoria)"
                   : "Nueva contraseña (opcional)"
               }
               type="password"
@@ -582,7 +582,8 @@ export function NetworkDiscoveryTargetsPanel({
                 !name.trim() ||
                 !host.trim() ||
                 !username.trim() ||
-                !agentId
+                !agentId ||
+                ((vendor === "vsol" || vendor === "zte") && !password.trim())
               }
             >
               Guardar

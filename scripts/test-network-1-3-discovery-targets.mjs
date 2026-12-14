@@ -12,7 +12,11 @@ import {
   validateNetworkDiscoveryTargetUpdate,
 } from "../lib/network/integrity.ts"
 import { mapNetworkTargetRow } from "../lib/network/mapper.ts"
-import { stripNetworkSecrets } from "../lib/network/secrets.ts"
+import {
+  decryptNetworkDeviceSecret,
+  encryptNetworkDeviceSecret,
+  stripNetworkSecrets,
+} from "../lib/network/secrets.ts"
 import { NETWORK_TARGET_DECRYPT_ERROR } from "../lib/network/management/errors.ts"
 import {
   NETWORK_TARGET_AUTH_ERROR_MESSAGE,
@@ -210,6 +214,20 @@ test("5. conservar contraseña cuando el campo queda vacío", () => {
   })
   assert.equal(createStillRequires.ok, false)
 
+  const snmpRequiresCommunity = validateNetworkDiscoveryTargetUpdate({
+    agentId: "agent-1",
+    name: "OLT Tirolesa",
+    vendor: "vsol",
+    host: "10.100.105.100",
+    protocol: "snmp",
+    username: "public",
+    password: "",
+  })
+  assert.equal(snmpRequiresCommunity.ok, false)
+  if (!snmpRequiresCommunity.ok) {
+    assert.match(snmpRequiresCommunity.message, /community SNMP es obligatoria/i)
+  }
+
   const queries = read("lib/network/targets/queries.ts")
   const updateFn = queries.slice(
     queries.indexOf("export async function updateNetworkDiscoveryTarget"),
@@ -217,6 +235,60 @@ test("5. conservar contraseña cuando el campo queda vacío", () => {
   )
   assert.match(updateFn, /nextSecret/)
   assert.match(updateFn, /if \(nextSecret\)/)
+  assert.match(updateFn, /nextSecretPlain/)
+
+  const ui = read("components/network/network-discovery-targets-panel.tsx")
+  assert.match(ui, /Community SNMP \(obligatoria\)/)
+  assert.match(ui, /vendor === "vsol" \|\| vendor === "zte"\) && !password\.trim\(\)/)
+})
+
+test("5b. community SNMP: update persiste y recupera longitud 18 sin exponer el secreto", () => {
+  const previousKey = process.env.NETWORK_DEVICE_SECRET_KEY
+  process.env.NETWORK_DEVICE_SECRET_KEY =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  try {
+    const expectedLength = 18
+    // Known-good OLT community used only for length/roundtrip; never logged.
+    const community = "bespoke_monitoring"
+    assert.equal(community.length, expectedLength)
+
+    const padded = validateNetworkDiscoveryTargetUpdate({
+      agentId: "agent-1",
+      name: "OLT Tirolesa",
+      vendor: "vsol",
+      host: "10.100.105.100",
+      protocol: "snmp",
+      username: "public",
+      password: `  ${community}  `,
+    })
+    assert.equal(padded.ok, true)
+    if (!padded.ok) return
+    assert.equal(padded.draft.password.length, expectedLength)
+    assert.notEqual(padded.draft.password.length, 17)
+
+    const encrypted = encryptNetworkDeviceSecret(padded.draft.password)
+    const cipherBytes = Buffer.from(encrypted.ciphertext, "base64").length
+    assert.equal(cipherBytes, expectedLength)
+    assert.notEqual(cipherBytes, 17)
+
+    const recovered = decryptNetworkDeviceSecret(encrypted)
+    assert.equal(recovered.length, expectedLength)
+    assert.equal(recovered.length === expectedLength, true)
+    assert.equal(recovered === padded.draft.password, true)
+
+    // Responses and UI sources must not echo the plaintext community.
+    assert.doesNotMatch(
+      JSON.stringify(stripNetworkSecrets({ ...padded.draft, password: community })),
+      /bespoke_monitoring/
+    )
+    assert.doesNotMatch(
+      read("app/api/network/targets/[id]/route.ts"),
+      /console\.(log|info|error|debug).*password/
+    )
+  } finally {
+    if (previousKey === undefined) delete process.env.NETWORK_DEVICE_SECRET_KEY
+    else process.env.NETWORK_DEVICE_SECRET_KEY = previousKey
+  }
 })
 
 test("6. probar conexión exitosa usa diagnostic y no ejecuta Discovery", () => {

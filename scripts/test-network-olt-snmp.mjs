@@ -11,6 +11,7 @@ import { NETWORK_ALARM_AUTO_RESOLVE_NOTE } from "../lib/network/alarms/contract.
 import {
   defaultNetworkTargetPort,
   validateNetworkDiscoveryTargetDraft,
+  validateNetworkDiscoveryTargetUpdate,
 } from "../lib/network/integrity.ts"
 import { getNetworkManagementProfile } from "../lib/network/management/vendor.ts"
 import { nextMonitoringOperationalState } from "../lib/network/monitoring/status.ts"
@@ -382,6 +383,31 @@ test("validación de destino SNMP para V-SOL y ZTE", () => {
       password: "ro-community",
     })
     assert.equal(api.ok, false)
+
+    const editWithoutCommunity = validateNetworkDiscoveryTargetUpdate({
+      agentId: "agent-1",
+      name: "OLT",
+      vendor,
+      host: "10.10.0.2",
+      protocol: "snmp",
+      username: "public",
+      password: "",
+    })
+    assert.equal(editWithoutCommunity.ok, false)
+
+    const editWithCommunity = validateNetworkDiscoveryTargetUpdate({
+      agentId: "agent-1",
+      name: "OLT",
+      vendor,
+      host: "10.10.0.2",
+      protocol: "snmp",
+      username: "public",
+      password: "  bespoke_monitoring  ",
+    })
+    assert.equal(editWithCommunity.ok, true)
+    if (editWithCommunity.ok) {
+      assert.equal(editWithCommunity.draft.password.length, 18)
+    }
   }
 
   const huawei = validateNetworkDiscoveryTargetDraft({
