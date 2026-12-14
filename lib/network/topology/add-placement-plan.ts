@@ -8,6 +8,11 @@ export type CuratedAddParentOption = {
   label: string
 }
 
+export type CuratedAddCoreOption = {
+  deviceId: string
+  label: string
+}
+
 export class CuratedAddPlacementError extends Error {
   readonly ensuredCoreIds: ReadonlySet<string>
 
@@ -25,6 +30,60 @@ export function resolveAddDeviceId(
   const current = currentId.trim()
   if (current && devices.some((device) => device.id === current)) return current
   return devices[0]?.id ?? ""
+}
+
+function topologyCoreOptionLabel(input: {
+  hostname?: string | null
+  managementIp?: string | null
+  fallback?: string
+}): string {
+  return (
+    input.hostname?.trim() ||
+    input.managementIp?.trim() ||
+    input.fallback?.trim() ||
+    "Core"
+  )
+}
+
+/**
+ * Selectable Cores that are not yet placed in the curated topology.
+ * Used by «Agregar Core» so a root can exist without children.
+ */
+export function listUnplacedTopologyCores(input: {
+  cores: readonly {
+    id: string
+    hostname?: string | null
+    managementIp?: string | null
+  }[]
+  placedDeviceIds: ReadonlySet<string>
+}): CuratedAddCoreOption[] {
+  const options: CuratedAddCoreOption[] = []
+  const seen = new Set<string>()
+  for (const core of input.cores) {
+    const deviceId = core.id?.trim()
+    if (!deviceId || seen.has(deviceId) || input.placedDeviceIds.has(deviceId)) {
+      continue
+    }
+    seen.add(deviceId)
+    options.push({
+      deviceId,
+      label: topologyCoreOptionLabel(core),
+    })
+  }
+  return options
+}
+
+/**
+ * Place a selectable Core as an independent curated root (no parent, no children).
+ */
+export function planCuratedAddCoreRoot(input: {
+  coreDeviceId: string
+  placedDeviceIds: ReadonlySet<string>
+}): CuratedPlacementWrite[] {
+  const coreDeviceId = input.coreDeviceId.trim()
+  if (!coreDeviceId) return []
+  if (input.placedDeviceIds.has(coreDeviceId)) return []
+  return [{ deviceId: coreDeviceId, parentDeviceId: null }]
 }
 
 /**
@@ -97,6 +156,37 @@ export function isDuplicateActivePlacementError(error: unknown): boolean {
   }
   const message = error instanceof Error ? error.message : String(error ?? "")
   return message.includes("ya está colocado")
+}
+
+/**
+ * Posts a selectable Core as an independent root. No-op when already placed.
+ * Duplicate active placements are treated as success so retries stay idempotent.
+ */
+export async function runCuratedAddCoreRoot(input: {
+  coreDeviceId: string
+  placedDeviceIds: ReadonlySet<string>
+  ensuredCoreIds?: ReadonlySet<string>
+  post: (write: CuratedPlacementWrite) => Promise<void>
+}): Promise<{ ensuredCoreIds: ReadonlySet<string> }> {
+  const coreDeviceId = input.coreDeviceId.trim()
+  const steps = planCuratedAddCoreRoot({
+    coreDeviceId,
+    placedDeviceIds: input.placedDeviceIds,
+  })
+  if (steps.length === 0) {
+    const ensured = new Set(input.ensuredCoreIds ?? [])
+    if (coreDeviceId) ensured.add(coreDeviceId)
+    return { ensuredCoreIds: ensured }
+  }
+  return runCuratedAddPlacements({
+    mode: "root",
+    deviceId: coreDeviceId,
+    parentDeviceId: null,
+    coreDeviceId,
+    placedDeviceIds: input.placedDeviceIds,
+    ensuredCoreIds: input.ensuredCoreIds,
+    post: input.post,
+  })
 }
 
 /**

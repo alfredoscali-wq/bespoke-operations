@@ -17,9 +17,12 @@ import { networkQueryKeys } from "@/lib/network/react-query/keys"
 import {
   CuratedAddPlacementError,
   listCuratedAddParentOptions,
+  listUnplacedTopologyCores,
   resolveAddDeviceId,
+  runCuratedAddCoreRoot,
   runCuratedAddPlacements,
 } from "@/lib/network/topology/add-placement-plan"
+import type { LocalTopologyCoreOption } from "@/lib/network/topology/local-view"
 import {
   curatedTopologyDeviceLabel,
   type AvailableCuratedTopologyDevice,
@@ -28,7 +31,7 @@ import type {
   CuratedTopologyForest,
   CuratedTopologyNode,
 } from "@/lib/network/topology/types"
-type BusyAction = "add" | "move" | "remove" | null
+type BusyAction = "add" | "add-core" | "move" | "remove" | null
 type AddMode = "root" | "child"
 type MoveMode = "root" | "child"
 
@@ -149,16 +152,20 @@ export function CuratedTopologyEditor({
   forest,
   coreDeviceId = null,
   coreLabel = null,
+  selectableCores = [],
   selectedDeviceId,
   onSelectDevice,
+  onCorePlaced,
   emptyMessage = "Todavía no hay una topología curada",
   placedDeviceIds,
 }: {
   forest: CuratedTopologyForest
   coreDeviceId?: string | null
   coreLabel?: string | null
+  selectableCores?: readonly LocalTopologyCoreOption[]
   selectedDeviceId?: string | null
   onSelectDevice?: (deviceId: string) => void
+  onCorePlaced?: (coreId: string) => void
   emptyMessage?: string
   placedDeviceIds?: ReadonlySet<string>
 }) {
@@ -166,6 +173,8 @@ export function CuratedTopologyEditor({
   const [busy, setBusy] = useState<BusyAction>(null)
   const [error, setError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [addCoreOpen, setAddCoreOpen] = useState(false)
+  const [addCoreId, setAddCoreId] = useState("")
   const [addDeviceId, setAddDeviceId] = useState("")
   const [addMode, setAddMode] = useState<AddMode>("root")
   const [addParentId, setAddParentId] = useState("")
@@ -244,6 +253,20 @@ export function CuratedTopologyEditor({
     [addDeviceId, coreDeviceId, coreLabel, placedNodes]
   )
 
+  const unplacedCores = useMemo(
+    () =>
+      listUnplacedTopologyCores({
+        cores: selectableCores,
+        placedDeviceIds: placedIds,
+      }),
+    [placedIds, selectableCores]
+  )
+
+  const activeCoreNeedsPlacement =
+    Boolean(coreDeviceId) &&
+    !placedIds.has(coreDeviceId!) &&
+    !ensuredCoreIds.has(coreDeviceId!)
+
   useEffect(() => {
     if (!addOpen) return
     const nextDeviceId = resolveAddDeviceId(addDeviceId, availableDevices)
@@ -260,6 +283,15 @@ export function CuratedTopologyEditor({
     }
     setAddParentId(addParentChoices[0]?.deviceId ?? "")
   }, [addMode, addOpen, addParentChoices, addParentId])
+
+  useEffect(() => {
+    if (!addCoreOpen) return
+    const nextCoreId = resolveAddDeviceId(
+      addCoreId,
+      unplacedCores.map((core) => ({ id: core.deviceId }))
+    )
+    if (nextCoreId !== addCoreId) setAddCoreId(nextCoreId)
+  }, [addCoreId, addCoreOpen, unplacedCores])
 
   const moveTargets = useMemo(() => {
     if (!moveNode) return []
@@ -302,6 +334,17 @@ export function CuratedTopologyEditor({
     }
   }
 
+  async function submitAddCore(coreId: string) {
+    const result = await runCuratedAddCoreRoot({
+      coreDeviceId: coreId,
+      placedDeviceIds: placedIds,
+      ensuredCoreIds,
+      post: postPlacement,
+    })
+    setEnsuredCoreIds(result.ensuredCoreIds)
+    onCorePlaced?.(coreId)
+  }
+
   async function runAction(action: BusyAction, work: () => Promise<void>) {
     if (busy) return
     setBusy(action)
@@ -310,6 +353,7 @@ export function CuratedTopologyEditor({
       await work()
       await refreshTopology()
       setAddOpen(false)
+      setAddCoreOpen(false)
       setMoveNode(null)
       setRemoveNode(null)
     } catch (caught) {
@@ -337,6 +381,18 @@ export function CuratedTopologyEditor({
     setAddOpen(true)
   }
 
+  function openAddCore(preferredCoreId?: string | null) {
+    setError(null)
+    const preferred = preferredCoreId?.trim() || ""
+    setAddCoreId(
+      resolveAddDeviceId(
+        preferred,
+        unplacedCores.map((core) => ({ id: core.deviceId }))
+      )
+    )
+    setAddCoreOpen(true)
+  }
+
   function openMove(node: CuratedTopologyNode) {
     setError(null)
     const blocked = descendantIds(node)
@@ -352,6 +408,7 @@ export function CuratedTopologyEditor({
     busy !== null ||
     !addDeviceId ||
     (addMode === "child" && (!addParentId || addParentId === addDeviceId))
+  const addCoreDisabled = busy !== null || !addCoreId
   const moveDisabled =
     busy !== null ||
     !moveNode ||
@@ -395,10 +452,36 @@ export function CuratedTopologyEditor({
           )}
         />
       ) : (
-        <p className="p-6 text-sm text-muted-foreground">{emptyMessage}</p>
+        <div className="space-y-3 p-6">
+          <p className="text-sm text-muted-foreground">{emptyMessage}</p>
+          {activeCoreNeedsPlacement ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy !== null}
+              onClick={() =>
+                void runAction("add-core", () =>
+                  submitAddCore(coreDeviceId!)
+                )
+              }
+            >
+              {busy === "add-core"
+                ? "Guardando…"
+                : "Agregar este Core a la topología"}
+            </Button>
+          ) : null}
+        </div>
       )}
 
-      <div className="border-t px-6 py-4">
+      <div className="flex flex-wrap gap-2 border-t px-6 py-4">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy !== null || unplacedCores.length === 0}
+          onClick={() => openAddCore()}
+        >
+          {busy === "add-core" ? "Guardando…" : "+ Agregar Core"}
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -407,13 +490,68 @@ export function CuratedTopologyEditor({
         >
           {busy === "add" ? "Guardando…" : "+ Agregar dispositivo"}
         </Button>
-        {error && !addOpen && !moveNode && !removeNode ? (
-          <p className="mt-3 text-sm text-destructive">{error}</p>
+        {error && !addOpen && !addCoreOpen && !moveNode && !removeNode ? (
+          <p className="basis-full text-sm text-destructive">{error}</p>
         ) : null}
-        {busy && !addOpen && !moveNode && !removeNode ? (
-          <p className="mt-2 text-xs text-muted-foreground">Guardando…</p>
+        {busy && !addOpen && !addCoreOpen && !moveNode && !removeNode ? (
+          <p className="basis-full text-xs text-muted-foreground">Guardando…</p>
         ) : null}
       </div>
+
+      <Dialog open={addCoreOpen} onOpenChange={setAddCoreOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Agregar Core</DialogTitle>
+            <DialogDescription>
+              El Core se incorpora como nodo raíz independiente. Puede quedar
+              sin equipos hijos y se podrá ampliar después.
+            </DialogDescription>
+          </DialogHeader>
+          {unplacedCores.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No hay Cores disponibles para agregar. Los que ya están en la
+              topología no se listan.
+            </p>
+          ) : (
+            <label className="block space-y-1 text-sm">
+              <span className="text-muted-foreground">Cores disponibles</span>
+              <select
+                className="block h-auto min-h-9 w-full rounded-md border bg-background px-3 py-2"
+                value={addCoreId}
+                onChange={(event) => setAddCoreId(event.target.value)}
+              >
+                {unplacedCores.map((core) => (
+                  <option key={core.deviceId} value={core.deviceId}>
+                    {core.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {error && addCoreOpen ? (
+            <p className="text-sm text-destructive">{error}</p>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy !== null}
+              onClick={() => setAddCoreOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={addCoreDisabled || unplacedCores.length === 0}
+              onClick={() =>
+                void runAction("add-core", () => submitAddCore(addCoreId))
+              }
+            >
+              {busy === "add-core" ? "Guardando…" : "Agregar Core"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent>

@@ -144,14 +144,14 @@ test("8: el detalle solo resuelve nodos del árbol filtrado", () => {
 
 test("9: cambiar de Core no llama a placements", () => {
   const screen = read("components/network/network-topology-screen.tsx")
-  const onChange = screen.slice(
-    screen.indexOf("onChange={(event) => {"),
-    screen.indexOf("</select>")
+  const onSelect = screen.slice(
+    screen.indexOf("onSelect={(coreId) => {"),
+    screen.indexOf("onHide=")
   )
-  assert.match(onChange, /setSelectedCoreId/)
-  assert.match(onChange, /selectCoreNode/)
-  assert.doesNotMatch(onChange, /\/api\/network\/topology\/placements/)
-  assert.doesNotMatch(onChange, /postPlacement|patchPlacement|deletePlacement/)
+  assert.match(onSelect, /setSelectedCoreId/)
+  assert.match(onSelect, /selectCoreNode/)
+  assert.doesNotMatch(onSelect, /\/api\/network\/topology\/placements/)
+  assert.doesNotMatch(onSelect, /postPlacement|patchPlacement|deletePlacement/)
   assert.match(screen, /selectCuratedForestForCore\(curated, activeCoreId\)/)
   assert.doesNotMatch(screen, /Todos los Cores/)
 })
@@ -159,14 +159,16 @@ test("9: cambiar de Core no llama a placements", () => {
 test("la pantalla conecta el selector existente con curated.roots", () => {
   const screen = read("components/network/network-topology-screen.tsx")
   const editor = read("components/network/curated-topology-editor.tsx")
-  assert.match(screen, /value=\{activeCoreId/)
+  assert.match(screen, /NetworkTopologyCoreSelect/)
+  assert.match(screen, /activeCoreId=\{activeCoreId\}/)
   assert.match(screen, /forest=\{visibleCurated\}/)
   assert.match(
     screen,
-    /Todavía no hay una topología curada para este Core\./
+    /Este Core todavía no está en la topología curada/
   )
   assert.match(editor, /emptyMessage/)
   assert.match(editor, /placedDeviceIds/)
+  assert.match(editor, /Agregar Core/)
 })
 
 test("sin Core seleccionado se conservan todos los roots", () => {

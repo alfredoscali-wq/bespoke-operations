@@ -252,8 +252,8 @@ export function NetworkTopologyScreen() {
     [curated]
   )
   const curatedEmptyMessage = activeCoreId
-    ? "Todavía no hay una topología curada para este Core."
-    : "Todavía no hay una topología curada"
+    ? "Este Core todavía no está en la topología curada. Podés agregarlo como nodo raíz aunque no tenga equipos hijos."
+    : "Todavía no hay una topología curada. Agregá un Core como nodo raíz para empezar."
   const activeSelection = resolveTopologySelection(
     selection,
     graph.nodes,
@@ -476,8 +476,13 @@ export function NetworkTopologyScreen() {
                 activeCore?.managementIp?.trim() ||
                 (activeCore ? "Core" : null)
               }
+              selectableCores={cores}
               selectedDeviceId={curatedDeviceId}
               onSelectDevice={selectCuratedDevice}
+              onCorePlaced={(coreId) => {
+                setSelectedCoreId(coreId)
+                selectCoreNode(coreId)
+              }}
               emptyMessage={curatedEmptyMessage}
               placedDeviceIds={occupiedDeviceIds}
             />

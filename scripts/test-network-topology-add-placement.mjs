@@ -11,8 +11,11 @@ import {
   CuratedAddPlacementError,
   isDuplicateActivePlacementError,
   listCuratedAddParentOptions,
+  listUnplacedTopologyCores,
+  planCuratedAddCoreRoot,
   planCuratedAddPlacements,
   resolveAddDeviceId,
+  runCuratedAddCoreRoot,
   runCuratedAddPlacements,
 } from "../lib/network/topology/add-placement-plan.ts"
 import { selectCuratedForestForCore } from "../lib/network/topology/curated-select.ts"
@@ -84,6 +87,81 @@ test("alta como raíz no crea el Core ni lo usa como padre", () => {
     placedDeviceIds: new Set(),
   })
   assert.deepEqual(steps, [{ deviceId: OTHER, parentDeviceId: null }])
+})
+
+test("Agregar Core: coloca el Core solo como raíz sin hijos", () => {
+  const steps = planCuratedAddCoreRoot({
+    coreDeviceId: CORE,
+    placedDeviceIds: new Set(),
+  })
+  assert.deepEqual(steps, [{ deviceId: CORE, parentDeviceId: null }])
+
+  const forest = buildCuratedTopologyForest([placement(CORE, null)], devices)
+  const topology = selectCuratedForestForCore(forest, CORE)
+  assert.equal(topology.roots.length, 1)
+  assert.equal(topology.roots[0].deviceId, CORE)
+  assert.equal(topology.roots[0].children.length, 0)
+
+  const nocRoot = forest.roots.find((node) => node.deviceId === CORE)
+  assert.ok(nocRoot)
+  assert.equal(nocRoot.children.length, 0)
+})
+
+test("Agregar Core: no duplica un Core ya colocado", () => {
+  assert.deepEqual(
+    planCuratedAddCoreRoot({
+      coreDeviceId: CORE,
+      placedDeviceIds: new Set([CORE]),
+    }),
+    []
+  )
+  assert.deepEqual(
+    listUnplacedTopologyCores({
+      cores: [
+        { id: CORE, hostname: "Core Liceo", managementIp: "10.0.0.1" },
+        { id: "olt-vsol", hostname: "OLT V-SOL", managementIp: "10.100.105.100" },
+      ],
+      placedDeviceIds: new Set([CORE]),
+    }),
+    [{ deviceId: "olt-vsol", label: "OLT V-SOL" }]
+  )
+})
+
+test("Agregar Core: run idempotente ante DUPLICATE_ACTIVE", async () => {
+  const posts = []
+  const duplicate = new Error("El dispositivo ya está colocado en la topología.")
+  duplicate.code = "DUPLICATE_ACTIVE"
+  const result = await runCuratedAddCoreRoot({
+    coreDeviceId: CORE,
+    placedDeviceIds: new Set(),
+    post: async (write) => {
+      posts.push(write)
+      throw duplicate
+    },
+  })
+  assert.deepEqual(posts, [{ deviceId: CORE, parentDeviceId: null }])
+  assert.equal(result.ensuredCoreIds.has(CORE), true)
+
+  const noop = await runCuratedAddCoreRoot({
+    coreDeviceId: CORE,
+    placedDeviceIds: new Set([CORE]),
+    post: async () => {
+      throw new Error("no debería postear")
+    },
+  })
+  assert.equal(noop.ensuredCoreIds.has(CORE), true)
+})
+
+test("UI ofrece Agregar Core y el Core activo sin placement", () => {
+  const editor = read("components/network/curated-topology-editor.tsx")
+  assert.match(editor, /Agregar Core/)
+  assert.match(editor, /listUnplacedTopologyCores/)
+  assert.match(editor, /runCuratedAddCoreRoot/)
+  assert.match(editor, /Agregar este Core a la topología/)
+  assert.match(editor, /selectableCores/)
+  const screen = read("components/network/network-topology-screen.tsx")
+  assert.match(screen, /selectableCores=\{cores\}/)
+  assert.match(screen, /onCorePlaced/)
 })
 
 test("el selector toma el primer dispositivo si todavía no hay uno elegido", () => {
