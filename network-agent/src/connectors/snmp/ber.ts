@@ -9,7 +9,8 @@ export function encodeLength(length: number): Buffer {
 
 export function encodeInteger(value: number, tag = 0x02): Buffer {
   let bytes: number[] = []
-  let remaining = value | 0
+  // Avoid `value | 0` so request-ids stay in full unsigned 32-bit range when needed.
+  let remaining = Math.trunc(value)
   if (remaining === 0) {
     bytes = [0]
   } else if (remaining > 0) {
@@ -29,7 +30,8 @@ export function encodeInteger(value: number, tag = 0x02): Buffer {
 }
 
 export function encodeOctetString(value: string | Buffer, tag = 0x04): Buffer {
-  const body = typeof value === "string" ? Buffer.from(value, "utf8") : value
+  // Community strings are OCTET STRING bytes; prefer latin1 when given a JS string.
+  const body = typeof value === "string" ? Buffer.from(value, "latin1") : value
   return Buffer.concat([Buffer.from([tag]), encodeLength(body.length), body])
 }
 
@@ -71,7 +73,7 @@ export function encodeNull(): Buffer {
 }
 
 export function encodeSnmpV2cGetRequest(input: {
-  community: string
+  community: string | Buffer
   requestId: number
   oids: readonly string[]
 }): Buffer {
@@ -86,6 +88,30 @@ export function encodeSnmpV2cGetRequest(input: {
       encodeSequence(bindings),
     ],
     0xa0
+  )
+  return encodeSequence([
+    encodeInteger(1), // SNMPv2c
+    encodeOctetString(input.community),
+    pdu,
+  ])
+}
+
+export function encodeSnmpV2cGetResponse(input: {
+  community: string | Buffer
+  requestId: number
+  bindings: Array<{ oid: string; value: string | Buffer }>
+}): Buffer {
+  const varbinds = input.bindings.map((binding) =>
+    encodeSequence([encodeOid(binding.oid), encodeOctetString(binding.value)])
+  )
+  const pdu = encodeSequence(
+    [
+      encodeInteger(input.requestId),
+      encodeInteger(0),
+      encodeInteger(0),
+      encodeSequence(varbinds),
+    ],
+    0xa2
   )
   return encodeSequence([
     encodeInteger(1),

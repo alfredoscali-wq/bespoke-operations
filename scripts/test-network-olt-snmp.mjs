@@ -121,7 +121,7 @@ test("diagnostic SNMP no usa RouterOS API-TLS; transport=udp tls=false", () => {
   const index = read("network-agent/src/index.ts")
   assert.match(index, /describeJobTransport/)
   assert.match(index, /protocol: claimed\.execution\.protocol/)
-  assert.match(index, /1\.1\.1-olt-snmp/)
+  assert.match(index, /1\.1\.2-olt-snmp/)
 })
 
 test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=password", async () => {
@@ -158,7 +158,7 @@ test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=passw
   await zte.testConnection({ ...access, password: "ro-zte" })
   assert.equal(vsolCommunity, "ro-vsol")
   assert.equal(zteCommunity, "ro-zte")
-  assert.deepEqual(vsolOids, ["1.3.6.1.2.1.1.5.0"])
+  assert.deepEqual(vsolOids, ["1.3.6.1.2.1.1.1.0"])
 
   const registry = read("network-agent/src/connectors/registry.ts")
   assert.match(registry, /export function runDiagnosticJob/)

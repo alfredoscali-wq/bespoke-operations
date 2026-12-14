@@ -3,7 +3,7 @@ import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
 import { snmpValueAsString } from "../snmp/ber"
 import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
 import { resolveSnmpCommunity } from "../snmp/community"
-import { SNMP_SYS_NAME } from "../snmp/oids"
+import { SNMP_SYS_DESCR } from "../snmp/oids"
 import type { ConnectorAccess, NetworkConnector } from "../types"
 import { collectZteFacts } from "./collect"
 import {
@@ -14,7 +14,7 @@ import {
 import { mapZteFactsToSnapshot } from "./map-discovery"
 import { mapZteFactsToMonitoring } from "./map-monitoring"
 
-const DEFAULT_TIMEOUT_MS = 8_000
+const DEFAULT_TIMEOUT_MS = 3_000
 
 function emptyFacts(): Awaited<ReturnType<typeof collectZteFacts>> {
   return {
@@ -67,11 +67,11 @@ export function createZteConnector(
     vendor: "zte",
     async testConnection(access: ConnectorAccess): Promise<void> {
       try {
-        const rows = await clientFor(access).get([SNMP_SYS_NAME])
-        const name = snmpValueAsString(rows[0]?.value ?? { type: "null" })
-        if (!name) {
+        const rows = await clientFor(access).get([SNMP_SYS_DESCR])
+        const descr = snmpValueAsString(rows[0]?.value ?? { type: "null" })
+        if (!descr) {
           throw new ZteConnectorError(
-            `La OLT no devolvió sysName por SNMP en ${access.host}:${access.port}`,
+            `La OLT no devolvió sysDescr por SNMP en ${access.host}:${access.port}`,
             "protocol"
           )
         }

@@ -3,7 +3,7 @@ import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
 import { snmpValueAsString } from "../snmp/ber"
 import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
 import { resolveSnmpCommunity } from "../snmp/community"
-import { SNMP_SYS_NAME } from "../snmp/oids"
+import { SNMP_SYS_DESCR } from "../snmp/oids"
 import type { ConnectorAccess, NetworkConnector } from "../types"
 import { collectVsolFacts } from "./collect"
 import {
@@ -14,7 +14,7 @@ import {
 import { mapVsolFactsToSnapshot } from "./map-discovery"
 import { mapVsolFactsToMonitoring } from "./map-monitoring"
 
-const DEFAULT_TIMEOUT_MS = 8_000
+const DEFAULT_TIMEOUT_MS = 3_000
 
 function emptyFacts(): Awaited<ReturnType<typeof collectVsolFacts>> {
   return {
@@ -67,12 +67,13 @@ export function createVsolConnector(
     vendor: "vsol",
     async testConnection(access: ConnectorAccess): Promise<void> {
       try {
-        // Single-OID probe (same shape as a working snmpget). Full collect stays in discover/poll.
-        const rows = await clientFor(access).get([SNMP_SYS_NAME])
-        const name = snmpValueAsString(rows[0]?.value ?? { type: "null" })
-        if (!name) {
+        // Same probe as a working Net-SNMP call:
+        // snmpget -v2c -c <community> -t 3 -r 1 <host> 1.3.6.1.2.1.1.1.0
+        const rows = await clientFor(access).get([SNMP_SYS_DESCR])
+        const descr = snmpValueAsString(rows[0]?.value ?? { type: "null" })
+        if (!descr) {
           throw new VsolConnectorError(
-            `La OLT no devolvió sysName por SNMP en ${access.host}:${access.port}`,
+            `La OLT no devolvió sysDescr por SNMP en ${access.host}:${access.port}`,
             "protocol"
           )
         }
