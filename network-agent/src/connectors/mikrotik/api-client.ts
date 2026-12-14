@@ -64,8 +64,8 @@ export function isRouterOsApiTlsEnabled(
  *
  * - protocol=api + 8728 → plaintext (`net.connect`)
  * - protocol=api + 8729 → API-SSL (`tls.connect` + NETWORK_ROUTEROS_CA_FILE)
- * - protocol=rest → never this API client
- * - any other API port → NETWORK_ROUTEROS_TLS fallback (kept for tests / odd ports)
+ * - protocol=api on other ports → NETWORK_ROUTEROS_TLS fallback (tests / odd ports)
+ * - protocol≠api (rest/https/snmp/…) → never RouterOS API TLS
  */
 export function resolveRouterOsApiTls(input: {
   protocol?: string | null
@@ -74,9 +74,9 @@ export function resolveRouterOsApiTls(input: {
 }): boolean {
   const protocol = (input.protocol ?? "api").trim().toLowerCase() || "api"
   const port = Number(input.port)
-  if (protocol === "rest") return false
-  if (protocol === "api" && port === 8728) return false
-  if (protocol === "api" && port === 8729) return true
+  if (protocol !== "api") return false
+  if (port === 8728) return false
+  if (port === 8729) return true
   return isRouterOsApiTlsEnabled(input.env)
 }
 

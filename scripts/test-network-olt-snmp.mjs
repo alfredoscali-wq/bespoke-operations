@@ -26,6 +26,9 @@ import { mapZteFactsToSnapshot } from "../network-agent/src/connectors/zte/map-d
 import { mapZteFactsToMonitoring } from "../network-agent/src/connectors/zte/map-monitoring.ts"
 import { createZteConnector } from "../network-agent/src/connectors/zte/index.ts"
 import { getNetworkConnector } from "../network-agent/src/connectors/registry.ts"
+import { resolveRouterOsApiTls } from "../network-agent/src/connectors/mikrotik/api-client.ts"
+import { describeJobTransport } from "../network-agent/src/index.ts"
+import { createUdpSnmpV2cClient } from "../network-agent/src/connectors/snmp/client.ts"
 
 const root = resolve(import.meta.dirname, "..")
 
@@ -95,9 +98,107 @@ test("registry registra V-SOL y ZTE sin tocar MikroTik/Ubiquiti", () => {
   assert.equal(mikrotik.vendor, "mikrotik")
   assert.match(read("network-agent/src/connectors/registry.ts"), /createVsolConnector/)
   assert.match(read("network-agent/src/connectors/registry.ts"), /createZteConnector/)
+  assert.match(read("network-agent/src/connectors/registry.ts"), /connector\.testConnection/)
   assert.throws(
     () => getNetworkConnector({ vendor: "huawei", targetId: "t", siteId: null }),
     /no está implementado/
+  )
+})
+
+test("diagnostic SNMP no usa RouterOS API-TLS; transport=udp tls=false", () => {
+  const snmp = describeJobTransport({ protocol: "snmp", port: 161 })
+  assert.deepEqual(snmp, { transport: "udp", tls: false })
+  assert.equal(
+    resolveRouterOsApiTls({
+      protocol: "snmp",
+      port: 161,
+      env: { NETWORK_ROUTEROS_TLS: "1" },
+    }),
+    false
+  )
+  const apiSsl = describeJobTransport({ protocol: "api", port: 8729 })
+  assert.deepEqual(apiSsl, { transport: "tcp", tls: true })
+  const index = read("network-agent/src/index.ts")
+  assert.match(index, /describeJobTransport/)
+  assert.match(index, /protocol: claimed\.execution\.protocol/)
+  assert.match(index, /1\.1\.0-olt-snmp/)
+})
+
+test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=password", async () => {
+  let vsolCommunity = null
+  let zteCommunity = null
+  const vsol = createVsolConnector(
+    { targetId: "tgt-vsol", siteId: null },
+    {
+      snmpClientFactory: (input) => {
+        vsolCommunity = input.community
+        assert.equal(input.port, 161)
+        assert.equal(input.host, "10.10.0.2")
+        return snmpFactory(VSOL_SYS)()
+      },
+    }
+  )
+  const zte = createZteConnector(
+    { targetId: "tgt-zte", siteId: null },
+    {
+      snmpClientFactory: (input) => {
+        zteCommunity = input.community
+        assert.equal(input.port, 161)
+        return snmpFactory(ZTE_SYS)()
+      },
+    }
+  )
+  await vsol.testConnection({ ...access, password: "ro-vsol" })
+  await zte.testConnection({ ...access, password: "ro-zte" })
+  assert.equal(vsolCommunity, "ro-vsol")
+  assert.equal(zteCommunity, "ro-zte")
+
+  const registry = read("network-agent/src/connectors/registry.ts")
+  assert.match(registry, /export function runDiagnosticJob/)
+  assert.match(registry, /connector\.testConnection\(input\.access\)/)
+  assert.match(read("network-agent/src/connectors/snmp/client.ts"), /dgram\.createSocket\("udp4"\)/)
+  assert.match(read("network-agent/src/connectors/snmp/client.ts"), /createUdpSnmpV2cClient/)
+  assert.equal(typeof createUdpSnmpV2cClient, "function")
+})
+
+test("testConnection SNMP: timeout y community incorrecta", async () => {
+  const timeoutConnector = createVsolConnector(
+    { targetId: "tgt", siteId: null },
+    {
+      snmpClientFactory: () => ({
+        async get() {
+          throw new Error("SNMP timeout 10.10.0.2:161")
+        },
+      }),
+    }
+  )
+  await assert.rejects(
+    () => timeoutConnector.testConnection(access),
+    /No fue posible conectar/
+  )
+
+  const authConnector = createZteConnector(
+    { targetId: "tgt", siteId: null },
+    {
+      snmpClientFactory: () => ({
+        async get() {
+          throw new Error("authorizationError wrong community")
+        },
+      }),
+    }
+  )
+  await assert.rejects(
+    () => authConnector.testConnection(access),
+    /Community SNMP rechazada/
+  )
+
+  await assert.rejects(
+    () =>
+      createVsolConnector({ targetId: "tgt", siteId: null }).testConnection({
+        ...access,
+        protocol: "api",
+      }),
+    /requiere protocol=snmp/
   )
 })
 

@@ -41,7 +41,17 @@ export function createVsolConnector(
 ): NetworkConnector {
   const factory = deps.snmpClientFactory ?? defaultSnmpClientFactory
 
+  function assertSnmpAccess(access: ConnectorAccess) {
+    if (access.protocol !== "snmp") {
+      throw new VsolConnectorError(
+        `El conector V-SOL requiere protocol=snmp (recibió ${access.protocol}).`,
+        "protocol"
+      )
+    }
+  }
+
   function clientFor(access: ConnectorAccess) {
+    assertSnmpAccess(access)
     return factory({
       host: access.host,
       port: access.port,

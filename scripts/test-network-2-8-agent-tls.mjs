@@ -202,6 +202,14 @@ test("A/B/C/D/E: TLS se resuelve por puerto 8728/8729, no por el env global", ()
     false
   )
   assert.equal(
+    resolveRouterOsApiTls({ protocol: "snmp", port: 161, env: tlsOn }),
+    false
+  )
+  assert.equal(
+    resolveRouterOsApiTls({ protocol: "https", port: 443, env: tlsOn }),
+    false
+  )
+  assert.equal(
     resolveRouterOsApiTls({ protocol: "api", port: 18728, env: tlsOn }),
     true
   )
@@ -565,14 +573,15 @@ test("api-client nunca usa rejectUnauthorized false y no loguea secretos", () =>
   assert.doesNotMatch(source, /console\.(info|error|log)\([\s\S]{0,120}BEGIN CERTIFICATE/)
 })
 
-test("index.ts loguea jobId/host/port/tls/jobType y no secretos; SIGTERM/SIGINT", () => {
+test("index.ts loguea jobId/host/port/protocol/transport/tls/jobType y no secretos; SIGTERM/SIGINT", () => {
   const source = read("network-agent/src/index.ts")
   assert.match(source, /SIGTERM/)
   assert.match(source, /SIGINT/)
   assert.match(source, /beginAgentShutdown/)
   assert.match(source, /destroyActiveRouterOsSockets/)
-  assert.match(source, /tls: resolveRouterOsApiTls\(/)
+  assert.match(source, /describeJobTransport/)
   assert.match(source, /protocol: claimed\.execution\.protocol/)
+  assert.match(source, /\.\.\.describeJobTransport\(claimed\.execution\)/)
   assert.match(source, /port: claimed\.execution\.port/)
   assert.match(source, /jobType: claimed\.job\.jobType/)
   assert.doesNotMatch(source, /tls: isRouterOsApiTlsEnabled\(\)/)

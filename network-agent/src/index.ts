@@ -18,6 +18,33 @@ import {
 
 const POLL_MS = Number(process.env.NETWORK_AGENT_POLL_MS ?? 5000)
 
+/**
+ * Job log transport metadata. SNMP must never look like RouterOS API-TLS.
+ * Actual connector selection still uses vendor → registry → testConnection/discover/poll.
+ */
+export function describeJobTransport(execution: {
+  protocol: string
+  port: number
+}): { transport: "udp" | "tcp"; tls: boolean } {
+  const protocol = execution.protocol.trim().toLowerCase()
+  if (protocol === "snmp") {
+    return { transport: "udp", tls: false }
+  }
+  if (protocol === "api") {
+    return {
+      transport: "tcp",
+      tls: resolveRouterOsApiTls({
+        protocol: "api",
+        port: execution.port,
+      }),
+    }
+  }
+  return {
+    transport: "tcp",
+    tls: protocol === "https" || (protocol === "rest" && execution.port === 443),
+  }
+}
+
 export type AgentLoopDeps = {
   heartbeat: typeof heartbeat
   claimJob: typeof claimJob
@@ -123,7 +150,7 @@ export function installAgentProcessGuards() {
 export async function processOnce(deps: AgentLoopDeps = defaultDeps) {
   await deps.heartbeat({
     status: "online",
-    version: "1.0.0-monitoring",
+    version: "1.1.0-olt-snmp",
     hostname: os.hostname(),
   })
 
@@ -144,10 +171,8 @@ export async function processOnce(deps: AgentLoopDeps = defaultDeps) {
     jobType: claimed.job.jobType,
     host: claimed.execution.host,
     port: claimed.execution.port,
-    tls: resolveRouterOsApiTls({
-      protocol: claimed.execution.protocol,
-      port: claimed.execution.port,
-    }),
+    protocol: claimed.execution.protocol,
+    ...describeJobTransport(claimed.execution),
   }
 
   if (claimed.job.jobType === MONITORING_EXECUTABLE_JOB_TYPE) {
