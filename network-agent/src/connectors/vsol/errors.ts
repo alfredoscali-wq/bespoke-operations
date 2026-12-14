@@ -26,6 +26,12 @@ export function mapVsolTransportError(
   if (error instanceof VsolConnectorError) return error
   const raw = error instanceof Error ? error.message : ""
   const lower = raw.toLowerCase()
+  if (/falta la community snmp|community snmp en el secreto/.test(lower)) {
+    return new VsolConnectorError(
+      "Falta la community SNMP en el secreto del destino.",
+      "auth"
+    )
+  }
   if (/authorizationerror|wrong community|authentication/.test(lower)) {
     return new VsolConnectorError("Community SNMP rechazada", "auth")
   }

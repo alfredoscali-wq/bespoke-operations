@@ -150,7 +150,7 @@ export function installAgentProcessGuards() {
 export async function processOnce(deps: AgentLoopDeps = defaultDeps) {
   await deps.heartbeat({
     status: "online",
-    version: "1.1.0-olt-snmp",
+    version: "1.1.1-olt-snmp",
     hostname: os.hostname(),
   })
 

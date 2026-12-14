@@ -26,6 +26,12 @@ export function mapZteTransportError(
   if (error instanceof ZteConnectorError) return error
   const raw = error instanceof Error ? error.message : ""
   const lower = raw.toLowerCase()
+  if (/falta la community snmp|community snmp en el secreto/.test(lower)) {
+    return new ZteConnectorError(
+      "Falta la community SNMP en el secreto del destino.",
+      "auth"
+    )
+  }
   if (/authorizationerror|wrong community|authentication/.test(lower)) {
     return new ZteConnectorError("Community SNMP rechazada", "auth")
   }

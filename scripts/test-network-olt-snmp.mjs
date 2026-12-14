@@ -121,12 +121,13 @@ test("diagnostic SNMP no usa RouterOS API-TLS; transport=udp tls=false", () => {
   const index = read("network-agent/src/index.ts")
   assert.match(index, /describeJobTransport/)
   assert.match(index, /protocol: claimed\.execution\.protocol/)
-  assert.match(index, /1\.1\.0-olt-snmp/)
+  assert.match(index, /1\.1\.1-olt-snmp/)
 })
 
 test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=password", async () => {
   let vsolCommunity = null
   let zteCommunity = null
+  let vsolOids = null
   const vsol = createVsolConnector(
     { targetId: "tgt-vsol", siteId: null },
     {
@@ -134,7 +135,12 @@ test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=passw
         vsolCommunity = input.community
         assert.equal(input.port, 161)
         assert.equal(input.host, "10.10.0.2")
-        return snmpFactory(VSOL_SYS)()
+        return {
+          async get(oids) {
+            vsolOids = [...oids]
+            return snmpFactory(VSOL_SYS)().get(oids)
+          },
+        }
       },
     }
   )
@@ -152,13 +158,76 @@ test("diagnostic V-SOL y ZTE ejecutan testConnection SNMPv2c con community=passw
   await zte.testConnection({ ...access, password: "ro-zte" })
   assert.equal(vsolCommunity, "ro-vsol")
   assert.equal(zteCommunity, "ro-zte")
+  assert.deepEqual(vsolOids, ["1.3.6.1.2.1.1.5.0"])
 
   const registry = read("network-agent/src/connectors/registry.ts")
   assert.match(registry, /export function runDiagnosticJob/)
   assert.match(registry, /connector\.testConnection\(input\.access\)/)
   assert.match(read("network-agent/src/connectors/snmp/client.ts"), /dgram\.createSocket\("udp4"\)/)
   assert.match(read("network-agent/src/connectors/snmp/client.ts"), /createUdpSnmpV2cClient/)
+  assert.match(read("network-agent/src/connectors/snmp/client.ts"), /getOnce\(\[oid\]\)/)
+  assert.match(read("network-agent/src/connectors/snmp/community.ts"), /access\.password/)
   assert.equal(typeof createUdpSnmpV2cClient, "function")
+})
+
+test("flujo diagnostic: execution.password → community; username no sustituye el secreto", async () => {
+  const { runDiagnosticJob } = await import(
+    "../network-agent/src/connectors/registry.ts"
+  )
+  let seenCommunity = null
+  const original = createVsolConnector
+  // Exercise the same access mapping used by executeDiagnosticJob/toAccess.
+  const execution = {
+    vendor: "vsol",
+    host: "10.100.105.100",
+    port: 161,
+    protocol: "snmp",
+    username: "public",
+    password: "bespoke_monitoring",
+  }
+  const access = {
+    host: execution.host,
+    port: execution.port,
+    protocol: execution.protocol,
+    username: execution.username,
+    password: execution.password,
+  }
+  const connector = createVsolConnector(
+    { targetId: "tgt", siteId: null },
+    {
+      snmpClientFactory: (input) => {
+        seenCommunity = input.community
+        return snmpFactory(VSOL_SYS)()
+      },
+    }
+  )
+  await connector.testConnection(access)
+  assert.equal(seenCommunity, "bespoke_monitoring")
+  assert.notEqual(seenCommunity, execution.username)
+
+  await assert.rejects(
+    () =>
+      createVsolConnector(
+        { targetId: "tgt", siteId: null },
+        { snmpClientFactory: snmpFactory(VSOL_SYS) }
+      ).testConnection({ ...access, password: "   " }),
+    /Falta la community SNMP/
+  )
+
+  assert.match(
+    read("lib/network/jobs/agent-execution.ts"),
+    /password,\s*\n\s*\}/
+  )
+  assert.match(
+    read("lib/network/jobs/agent-execution.ts"),
+    /decryptNetworkDeviceSecret/
+  )
+  assert.doesNotMatch(
+    read("lib/network/jobs/agent-execution.ts"),
+    /execution:\s*stripNetworkSecrets/
+  )
+  assert.equal(typeof runDiagnosticJob, "function")
+  void original
 })
 
 test("testConnection SNMP: timeout y community incorrecta", async () => {

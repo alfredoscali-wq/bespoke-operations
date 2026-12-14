@@ -1,6 +1,9 @@
 import type { DiscoverySnapshot } from "@/lib/network/discovery/contract"
 import type { MonitoringSnapshot } from "@/lib/network/monitoring/contract"
+import { snmpValueAsString } from "../snmp/ber"
 import { defaultSnmpClientFactory, type SnmpClientFactory } from "../snmp/client"
+import { resolveSnmpCommunity } from "../snmp/community"
+import { SNMP_SYS_NAME } from "../snmp/oids"
 import type { ConnectorAccess, NetworkConnector } from "../types"
 import { collectVsolFacts } from "./collect"
 import {
@@ -55,7 +58,7 @@ export function createVsolConnector(
     return factory({
       host: access.host,
       port: access.port,
-      community: access.password,
+      community: resolveSnmpCommunity(access),
       timeoutMs: access.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     })
   }
@@ -64,7 +67,15 @@ export function createVsolConnector(
     vendor: "vsol",
     async testConnection(access: ConnectorAccess): Promise<void> {
       try {
-        await collectVsolFacts(clientFor(access))
+        // Single-OID probe (same shape as a working snmpget). Full collect stays in discover/poll.
+        const rows = await clientFor(access).get([SNMP_SYS_NAME])
+        const name = snmpValueAsString(rows[0]?.value ?? { type: "null" })
+        if (!name) {
+          throw new VsolConnectorError(
+            `La OLT no devolvió sysName por SNMP en ${access.host}:${access.port}`,
+            "protocol"
+          )
+        }
       } catch (error) {
         throw mapVsolTransportError(error, access.host, access.port)
       }
