@@ -136,6 +136,7 @@ export function mapNetworkDeviceRow(
     siteName: extras?.siteName ?? null,
     fingerprint: row.fingerprint,
     hostname: row.hostname,
+    displayName: row.display_name ?? null,
     manufacturer: row.manufacturer,
     model: row.model,
     serialNumber: row.serial_number,

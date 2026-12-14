@@ -90,7 +90,9 @@ async function loadNetworkTopologySource(
     await Promise.all([
       client
         .from("network_devices")
-        .select("id, company_id, agent_id, site_id, hostname, management_ip, device_type, origin")
+        .select(
+          "id, company_id, agent_id, site_id, display_name, hostname, management_ip, device_type, origin"
+        )
         .eq("company_id", companyId)
         .is("deleted_at", null),
       client
@@ -164,6 +166,7 @@ async function loadNetworkTopologySource(
       companyId: row.company_id,
       agentId: row.agent_id,
       siteId: row.site_id,
+      displayName: row.display_name,
       hostname: row.hostname,
       managementIp: row.management_ip,
       deviceType: asDeviceType(row.device_type),
@@ -271,6 +274,7 @@ async function readDevicesByIds(
   const rows: Array<{
     id: string
     company_id: string
+    display_name: string | null
     hostname: string | null
     management_ip: string | null
     device_type: string
@@ -285,7 +289,7 @@ async function readDevicesByIds(
     const { data, error } = await client
       .from("network_devices")
       .select(
-        "id, company_id, hostname, management_ip, device_type, manufacturer, model, status, deleted_at, last_seen_at"
+        "id, company_id, display_name, hostname, management_ip, device_type, manufacturer, model, status, deleted_at, last_seen_at"
       )
       .eq("company_id", companyId)
       .is("deleted_at", null)
@@ -354,7 +358,7 @@ export async function listAvailableCuratedTopologyDevices(
       client
         .from("network_devices")
         .select(
-          "id, company_id, hostname, management_ip, device_type, manufacturer, model, status, deleted_at, last_seen_at"
+          "id, company_id, display_name, hostname, management_ip, device_type, manufacturer, model, status, deleted_at, last_seen_at"
         )
         .eq("company_id", companyId)
         .is("deleted_at", null)
@@ -404,6 +408,7 @@ export async function listAvailableCuratedTopologyDevices(
     devices: [...loaded.values()].map((row) => ({
       id: row.id,
       companyId: row.company_id,
+      displayName: row.display_name,
       hostname: row.hostname,
       managementIp: row.management_ip,
       deviceType: row.device_type,
@@ -461,6 +466,7 @@ export async function getNetworkTopologyPage(
       companyId,
       agentId: node.agentId,
       managementIp: node.managementIp,
+      displayName: node.displayName,
       hostname: node.hostname,
       operationalStatus: node.operationalStatus,
     })),

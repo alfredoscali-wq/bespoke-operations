@@ -72,11 +72,12 @@ export function formatTopologyLinkLabel(
 
 export function formatTopologyNodeIdentity(
   hostname: string | null | undefined,
-  managementIp: string | null | undefined
+  managementIp: string | null | undefined,
+  displayName?: string | null | undefined
 ): string {
-  const name = hostname?.trim() || null
+  const name = displayName?.trim() || hostname?.trim() || null
   const ip = managementIp?.trim() || null
-  if (name && ip) return `${name} · ${ip}`
+  if (name && ip && name !== ip) return `${name} · ${ip}`
   return name ?? ip ?? "vecino"
 }
 
@@ -160,7 +161,11 @@ function toEdgeEndpoint(
   const monitored = node.kind === "managed"
   return {
     deviceId: node.id,
-    identity: formatTopologyNodeIdentity(node.hostname, node.managementIp),
+    identity: formatTopologyNodeIdentity(
+      node.hostname,
+      node.managementIp,
+      node.displayName
+    ),
     hostname: node.hostname,
     managementIp: node.managementIp,
     interfaceName: iface,
@@ -357,6 +362,7 @@ export type TopologyGraphDeviceInput = {
   companyId: string
   agentId: string | null
   siteId: string | null
+  displayName?: string | null
   hostname: string | null
   managementIp: string | null
   deviceType: NetworkDeviceType
@@ -411,6 +417,7 @@ export function resolveTopologyDeviceAliases(
 function toTopologyNode(device: TopologyGraphDeviceInput): NetworkTopologyNode {
   return {
     id: device.id,
+    displayName: device.displayName ?? null,
     hostname: device.hostname,
     managementIp: device.managementIp,
     deviceType: device.deviceType,

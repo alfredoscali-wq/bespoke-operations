@@ -141,6 +141,7 @@ export type NetworkDevice = {
   siteName: string | null
   fingerprint: string
   hostname: string | null
+  displayName: string | null
   manufacturer: string | null
   model: string | null
   serialNumber: string | null

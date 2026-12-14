@@ -1,10 +1,12 @@
 import { timestampBelongsToDiscoveryJob } from "@/lib/network/discovery/latest-run"
 import type { LatestDiscoveryJobRef } from "@/lib/network/discovery/latest-run"
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import { NETWORK_DEVICE_TYPE_LABELS } from "@/lib/network/labels"
 import type { NetworkDeviceType } from "@/lib/network/constants"
 
 export type AvailableCuratedTopologyDevice = {
   id: string
+  displayName: string | null
   hostname: string | null
   managementIp: string | null
   deviceType: string | null
@@ -17,6 +19,7 @@ export type AvailableCuratedTopologyDevice = {
 export type AvailableCuratedTopologyDeviceInput = {
   id: string
   companyId: string
+  displayName?: string | null
   hostname: string | null
   managementIp: string | null
   deviceType?: string | null
@@ -48,10 +51,11 @@ const MISSING_TYPE_TOKENS = new Set(["", "unknown", "other", "otro", "desconocid
 
 export function curatedTopologyDeviceLabel(device: {
   id: string
+  displayName?: string | null
   hostname?: string | null
   managementIp?: string | null
 }): string {
-  return device.hostname?.trim() || device.managementIp?.trim() || device.id
+  return resolveNetworkDeviceDisplayName(device, device.id)
 }
 
 function meaningfulDiscoveryText(value: string | null | undefined): string | null {
@@ -139,6 +143,7 @@ export function selectAvailableCuratedTopologyDevices(input: {
     })
     .map((device) => ({
       id: device.id,
+      displayName: device.displayName ?? null,
       hostname: device.hostname,
       managementIp: device.managementIp,
       deviceType: device.deviceType ?? null,

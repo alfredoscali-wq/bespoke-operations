@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import {
   NETWORK_DEVICE_STATUS_LABELS,
   NETWORK_DEVICE_STATUS_TONES,
@@ -48,7 +49,7 @@ export function NetworkDevicesScreen() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Hostname</TableHead>
+            <TableHead>Nombre</TableHead>
             <TableHead>Fabricante</TableHead>
             <TableHead>Modelo</TableHead>
             <TableHead>Tipo</TableHead>
@@ -75,7 +76,7 @@ export function NetworkDevicesScreen() {
                     className="underline-offset-2 hover:underline"
                     href={`/network/devices/${device.id}`}
                   >
-                    {device.hostname || device.managementIp || "Sin nombre"}
+                    {resolveNetworkDeviceDisplayName(device)}
                   </Link>
                 </TableCell>
                 <TableCell>{device.manufacturer || "—"}</TableCell>

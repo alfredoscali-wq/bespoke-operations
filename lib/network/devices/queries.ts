@@ -168,6 +168,33 @@ async function listDeviceLinks(
   })
 }
 
+export async function updateNetworkDeviceDisplayName(
+  client: Client,
+  companyId: string,
+  deviceId: string,
+  displayName: string | null
+): Promise<NetworkDevice> {
+  const { data, error } = await client
+    .from("network_devices")
+    .update({ display_name: displayName })
+    .eq("company_id", companyId)
+    .eq("id", deviceId)
+    .is("deleted_at", null)
+    .select("*, network_sites ( name ), network_agents ( name )")
+    .single()
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "No se pudo actualizar el nombre visible.")
+  }
+
+  const site = data.network_sites as { name: string } | null
+  const agent = data.network_agents as { name: string } | null
+  return mapNetworkDeviceRow(data, {
+    siteName: site?.name ?? null,
+    agentName: agent?.name ?? null,
+  })
+}
+
 export async function persistDiscoverySnapshot(
   client: Client,
   input: {

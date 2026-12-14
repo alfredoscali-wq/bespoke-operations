@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import type { Database } from "@/lib/supabase/database.types"
 import type { LocalTopologyCoreOption } from "@/lib/network/topology/local-view"
 
@@ -123,7 +124,10 @@ export async function restoreTopologyCore(
 }
 
 export function topologyCoreLabel(
-  core: Pick<LocalTopologyCoreOption, "id" | "hostname" | "managementIp">
+  core: Pick<
+    LocalTopologyCoreOption,
+    "id" | "hostname" | "managementIp" | "displayName"
+  >
 ): string {
-  return core.hostname?.trim() || core.managementIp?.trim() || core.id
+  return resolveNetworkDeviceDisplayName(core, core.id)
 }

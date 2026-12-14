@@ -150,6 +150,7 @@ function toObservedDeviceFromInventory(input: {
   })
   return {
     id: deviceId,
+    displayName: inventory?.displayName ?? detail?.displayName ?? null,
     hostname:
       inventory?.hostname ??
       detail?.hostname ??
@@ -1009,7 +1010,10 @@ function SelectedObservedPanel({
   const discoveryInflight = state.discovery === "in_progress"
   const connectionInflight = state.connection === "in_progress"
   const title =
-    device.hostname?.trim() || device.managementIp?.trim() || "Sin nombre"
+    device.displayName?.trim() ||
+    device.hostname?.trim() ||
+    device.managementIp?.trim() ||
+    "Sin nombre"
   const ip = device.managementIp?.trim() || null
   const showIp = Boolean(ip) && ip !== title
   const vendorLabel = device.platform || networkManagementVendorLabel(vendor)

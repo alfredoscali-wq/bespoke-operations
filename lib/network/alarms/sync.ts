@@ -39,7 +39,9 @@ export async function syncNetworkAlarmsAfterMonitoringTransition(
   const [deviceResult, targetsResult, activeAlarms] = await Promise.all([
     client
       .from("network_devices")
-      .select("id, company_id, agent_id, management_ip, device_type, hostname")
+      .select(
+        "id, company_id, agent_id, management_ip, device_type, hostname, display_name"
+      )
       .eq("company_id", input.companyId)
       .eq("id", input.deviceId)
       .is("deleted_at", null)
@@ -89,7 +91,10 @@ export async function syncNetworkAlarmsAfterMonitoringTransition(
     nextStatus: input.nextStatus,
     now: input.occurredAt,
     role,
-    identity: device.hostname ?? device.management_ip,
+    identity:
+      device.display_name?.trim() ||
+      device.hostname?.trim() ||
+      device.management_ip,
     activeAlarm,
     offlineAncestorRootAlarm: null,
     dependentsOfThisRoot: [],

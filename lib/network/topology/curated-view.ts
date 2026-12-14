@@ -9,6 +9,7 @@ import {
   loadActiveTopologyPlacements,
   type NetworkTopologyPlacement,
 } from "@/lib/network/topology/placements"
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import type {
   CuratedTopologyForest,
   CuratedTopologyNode,
@@ -18,6 +19,7 @@ type Client = SupabaseClient<Database>
 
 export type CuratedTopologyDeviceRef = {
   id: string
+  displayName?: string | null
   hostname: string | null
   managementIp: string | null
 }
@@ -31,9 +33,13 @@ function curatedNodeLabel(
   device: CuratedTopologyDeviceRef | undefined,
   deviceId: string
 ): string {
-  return (
-    trimmedOrNull(device?.hostname) ??
-    trimmedOrNull(device?.managementIp) ??
+  return resolveNetworkDeviceDisplayName(
+    {
+      displayName: device?.displayName,
+      hostname: device?.hostname,
+      managementIp: device?.managementIp,
+      id: deviceId,
+    },
     deviceId
   )
 }
@@ -106,7 +112,7 @@ async function loadCuratedTopologyDevices(
 
   const { data, error } = await client
     .from("network_devices")
-    .select("id, hostname, management_ip")
+    .select("id, display_name, hostname, management_ip")
     .eq("company_id", companyId)
     .is("deleted_at", null)
     .in("id", unique)
@@ -114,6 +120,7 @@ async function loadCuratedTopologyDevices(
   if (error) throw new Error(error.message)
   return (data ?? []).map((row) => ({
     id: row.id,
+    displayName: row.display_name,
     hostname: row.hostname,
     managementIp: row.management_ip,
   }))

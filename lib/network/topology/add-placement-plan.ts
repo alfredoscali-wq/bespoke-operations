@@ -33,11 +33,13 @@ export function resolveAddDeviceId(
 }
 
 function topologyCoreOptionLabel(input: {
+  displayName?: string | null
   hostname?: string | null
   managementIp?: string | null
   fallback?: string
 }): string {
   return (
+    input.displayName?.trim() ||
     input.hostname?.trim() ||
     input.managementIp?.trim() ||
     input.fallback?.trim() ||
@@ -52,6 +54,7 @@ function topologyCoreOptionLabel(input: {
 export function listUnplacedTopologyCores(input: {
   cores: readonly {
     id: string
+    displayName?: string | null
     hostname?: string | null
     managementIp?: string | null
   }[]

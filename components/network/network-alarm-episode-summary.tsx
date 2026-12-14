@@ -4,6 +4,7 @@ import {
   networkAlarmEpisodeIsRecovered,
 } from "@/lib/network/alarms/episode"
 import type { NetworkAlarmDto } from "@/lib/network/alarms/contract"
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import { formatNetworkTimestamp } from "@/lib/network/labels"
 import type { NetworkDevice } from "@/lib/network/types"
 import { cn } from "@/lib/utils"
@@ -13,7 +14,7 @@ export function deviceLabelForAlarm(
   deviceId: string
 ): string {
   if (!device) return deviceId
-  return device.hostname?.trim() || device.managementIp?.trim() || deviceId
+  return resolveNetworkDeviceDisplayName(device, deviceId)
 }
 
 export function NetworkAlarmEpisodeSummary({

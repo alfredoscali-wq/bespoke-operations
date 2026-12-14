@@ -26,6 +26,7 @@ export type NetworkTopologyInterface = {
 
 export type NetworkTopologyNode = {
   id: string
+  displayName: string | null
   hostname: string | null
   managementIp: string | null
   deviceType: NetworkDeviceType

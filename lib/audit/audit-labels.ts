@@ -108,6 +108,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   NETWORK_DISCOVERY_COMPLETED: "Discovery de red completado",
   NETWORK_DISCOVERY_FAILED: "Discovery de red fallido",
   NETWORK_DEVICE_STATUS_CHANGED: "Cambio de estado operativo de red",
+  NETWORK_DEVICE_DISPLAY_NAME_CHANGED: "Cambio de nombre visible de dispositivo",
   MIKROTIK_INTEGRATION_CREATED: "Integracion MikroTik creada",
   MIKROTIK_INTEGRATION_UPDATED: "Integracion MikroTik modificada",
   MIKROTIK_INTEGRATION_TOGGLED: "Integracion MikroTik habilitada o deshabilitada",

@@ -14,6 +14,7 @@ export type SelectableTopologyCoreDevice = {
   companyId: string
   agentId: string | null
   managementIp: string | null
+  displayName?: string | null
   hostname: string | null
   operationalStatus?: MonitoringOperationalStatus | null
   deletedAt?: string | null
@@ -82,6 +83,7 @@ export function selectSelectableTopologyCores(
     seen.add(device.id)
     cores.push({
       id: device.id,
+      displayName: device.displayName ?? null,
       hostname: device.hostname,
       managementIp: device.managementIp,
       operationalStatus: device.operationalStatus ?? null,

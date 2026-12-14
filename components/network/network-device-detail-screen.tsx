@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -13,6 +13,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { StatusBadge } from "@/components/ui/status-badge"
 import {
   Table,
@@ -22,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { resolveNetworkDeviceDisplayName } from "@/lib/network/devices/display-name"
 import {
   NETWORK_DEVICE_STATUS_LABELS,
   NETWORK_DEVICE_STATUS_TONES,
@@ -36,6 +46,7 @@ import {
   formatNetworkTimestamp,
 } from "@/lib/network/labels"
 import { invalidateNetworkOperationalQueries } from "@/lib/network/react-query/invalidate"
+import { networkQueryKeys } from "@/lib/network/react-query/keys"
 import { useNetworkDeviceHistoryQuery } from "@/lib/network/react-query/use-network-device-history-query"
 import { useNetworkDeviceQuery } from "@/lib/network/react-query/use-network-device-query"
 import type {
@@ -52,6 +63,17 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
   const historyQuery = useNetworkDeviceHistoryQuery(deviceId)
   const [pollMessage, setPollMessage] = useState<string | null>(null)
   const [polling, setPolling] = useState(false)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameValue, setRenameValue] = useState("")
+  const [renameBusy, setRenameBusy] = useState(false)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [renameNotice, setRenameNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!renameOpen || !device) return
+    setRenameValue(device.displayName ?? "")
+    setRenameError(null)
+  }, [device, renameOpen])
 
   const loadError =
     error instanceof Error
@@ -94,6 +116,43 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
     }
   }
 
+  async function saveDisplayName() {
+    setRenameBusy(true)
+    setRenameError(null)
+    setRenameNotice(null)
+    try {
+      const response = await fetch(`/api/network/devices/${deviceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName: renameValue }),
+      })
+      const body = (await response.json()) as {
+        success?: boolean
+        message?: string
+      }
+      if (!response.ok || body.success === false) {
+        throw new Error(body.message ?? "No se pudo guardar el nombre visible.")
+      }
+      setRenameNotice(body.message ?? "Nombre visible actualizado.")
+      setRenameOpen(false)
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: networkQueryKeys.device(deviceId),
+        }),
+        queryClient.invalidateQueries({ queryKey: networkQueryKeys.devices() }),
+        invalidateNetworkOperationalQueries(queryClient, deviceId),
+      ])
+    } catch (saveError: unknown) {
+      setRenameError(
+        saveError instanceof Error
+          ? saveError.message
+          : "No se pudo guardar el nombre visible."
+      )
+    } finally {
+      setRenameBusy(false)
+    }
+  }
+
   const operational = device?.monitoring?.status ?? device?.operationalStatus ?? "unknown"
   const monitoringByName = new Map<string, NetworkInterfaceMonitoring>(
     (device?.monitoring?.interfaces ?? []).map((item) => [
@@ -101,13 +160,15 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
       item,
     ])
   )
+  const displayTitle = device
+    ? resolveNetworkDeviceDisplayName(device, "Device")
+    : "Device"
+  const technicalName = device?.hostname?.trim() || null
 
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {device?.hostname || "Device"}
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{displayTitle}</h1>
         <p className="text-sm text-muted-foreground">
           Inventario descubierto y estado operativo actual.
         </p>
@@ -117,13 +178,26 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
             Volver al inventario
           </Link>
           {device ? (
-            <Button size="sm" disabled={polling} onClick={() => void requestPoll()}>
-              {polling ? "Solicitando…" : "Polling ahora"}
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={renameBusy}
+                onClick={() => setRenameOpen(true)}
+              >
+                Editar nombre
+              </Button>
+              <Button size="sm" disabled={polling} onClick={() => void requestPoll()}>
+                {polling ? "Solicitando…" : "Polling ahora"}
+              </Button>
+            </>
           ) : null}
         </div>
         {pollMessage ? (
           <p className="text-sm text-muted-foreground">{pollMessage}</p>
+        ) : null}
+        {renameNotice ? (
+          <p className="text-sm text-muted-foreground">{renameNotice}</p>
         ) : null}
       </div>
 
@@ -174,6 +248,14 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
                 value={formatNetworkTemperature(device.monitoring.temperature)}
               />
             ) : null}
+            <InfoCard
+              label="Nombre visible"
+              value={device.displayName || "Sin alias"}
+            />
+            <InfoCard
+              label="Hostname Discovery"
+              value={technicalName || "—"}
+            />
             <InfoCard label="Fabricante" value={device.manufacturer} />
             <InfoCard label="Modelo" value={device.model} />
             <InfoCard
@@ -191,6 +273,48 @@ export function NetworkDeviceDetailScreen({ deviceId }: { deviceId: string }) {
               value={formatNetworkLastSeen(device.lastSeenAt)}
             />
           </div>
+
+          <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Editar nombre visible</DialogTitle>
+                <DialogDescription>
+                  El alias no cambia IP, MAC ni la identidad de Discovery. Dejálo
+                  vacío para volver al hostname o a la IP.
+                </DialogDescription>
+              </DialogHeader>
+              <label className="block space-y-1 text-sm">
+                <span className="text-muted-foreground">Nombre visible</span>
+                <Input
+                  value={renameValue}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                  placeholder={technicalName || device.managementIp || "Alias"}
+                  maxLength={80}
+                  autoComplete="off"
+                />
+              </label>
+              {renameError ? (
+                <p className="text-sm text-destructive">{renameError}</p>
+              ) : null}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={renameBusy}
+                  onClick={() => setRenameOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  disabled={renameBusy}
+                  onClick={() => void saveDisplayName()}
+                >
+                  {renameBusy ? "Guardando…" : "Guardar"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {device.monitoring?.errorMessage ? (
             <p className="text-sm text-destructive">{device.monitoring.errorMessage}</p>

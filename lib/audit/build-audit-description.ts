@@ -171,6 +171,13 @@ export function buildAuditDescription(input: BuildAuditDescriptionInput): string
       return fallback || (label ? `Discovery de red fallido: ${label}.` : "Discovery de red fallido.")
     case AUDIT_ACTIONS.NETWORK_DEVICE_STATUS_CHANGED:
       return fallback || (label ? `Cambio de estado operativo: ${label}.` : "Cambio de estado operativo de red.")
+    case AUDIT_ACTIONS.NETWORK_DEVICE_DISPLAY_NAME_CHANGED:
+      return (
+        fallback ||
+        (label
+          ? `Nombre visible de dispositivo actualizado: ${label}.`
+          : "Nombre visible de dispositivo actualizado.")
+      )
     case AUDIT_ACTIONS.MIKROTIK_INTEGRATION_CREATED:
       return label ? `Integracion MikroTik creada: ${label}.` : "Integracion MikroTik creada."
     case AUDIT_ACTIONS.MIKROTIK_INTEGRATION_UPDATED:

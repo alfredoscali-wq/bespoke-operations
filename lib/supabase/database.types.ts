@@ -4831,6 +4831,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           device_type: string
+          display_name: string | null
           fingerprint: string
           firmware_version: string | null
           first_seen_at: string
@@ -4853,6 +4854,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           device_type?: string
+          display_name?: string | null
           fingerprint: string
           firmware_version?: string | null
           first_seen_at?: string
@@ -4875,6 +4877,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           device_type?: string
+          display_name?: string | null
           fingerprint?: string
           firmware_version?: string | null
           first_seen_at?: string

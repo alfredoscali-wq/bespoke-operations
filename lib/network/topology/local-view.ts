@@ -18,6 +18,7 @@ export type LocalTopologyObservationAlias = {
 
 export type LocalTopologyObservedDevice = {
   id: string
+  displayName?: string | null
   hostname: string | null
   managementIp: string | null
   macAddress: string | null
@@ -61,6 +62,7 @@ export type LocalCoreTopologyView = {
 
 export type LocalTopologyCoreOption = {
   id: string
+  displayName?: string | null
   hostname: string | null
   managementIp: string | null
   operationalStatus: MonitoringOperationalStatus | null
